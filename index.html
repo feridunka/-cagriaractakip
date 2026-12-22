@@ -857,10 +857,8 @@ function rUsers(){
    <td><select data-chg="uon" data-i="${i}" ${me?'disabled':''}><option value="1">Aktif</option><option value="0"${u.on?'':' selected'}>Pasif</option></select></td>
    <td><input type="checkbox" data-chg="umob" data-i="${i}" ${u.mobile?'checked':''}></td><td><input type="checkbox" data-chg="udis" data-i="${i}" ${u.out?'checked':''}></td>
    <td>${u.extra.length?esc(u.extra.map(k=>TABS.find(t=>t[0]===k)[1]).join(', ')):'—'}</td>
-   <td><button class="link" data-act="uextra" data-i="${i}">Ek yetki</button> · <button class="link" data-act="upw" data-i="${i}">Şifre sıfırla</button> · <button class="link" data-act="uhist" data-i="${i}">Geçmiş</button>${me?'':` · <button class="link" data-act="udel" data-i="${i}">Sil</button>`}</td></tr>`}).join('')}</table></div>
-  ${talepHtml()}<div class="lbl">Şu an çevrimiçi · ${S.sess.length}</div>
-  <div class="tbl"><table><tr><th>KULLANICI</th><th>ROL</th><th>CİHAZ</th><th>GİRİŞ SAATİ</th></tr>${S.sess.map(x=>{const u=U.find(u=>u.u===x.uid);return `<tr><td class="pl">${esc(x.uid)}${x.id===S.sid?' (siz)':''}</td><td>${esc(u?u.role:'')}</td><td>${esc(x.dev)}</td><td>${esc(x.t)}</td></tr>`}).join('')||'<tr><td colspan="4">Çevrimiçi kullanıcı yok</td></tr>'}</table></div>
-  <p class="hint">Telefon ve tabletten yalnızca "Mobil izin" verilen kullanıcılar girebilir. Bir kullanıcının erişimini hemen kesmek için durumunu "Pasif" yapın; açık oturumu o anda kapanır.</p>
+   <td><button class="link" data-act="uextra" data-i="${i}">Ek yetki</button> · <button class="link" data-act="upw" data-i="${i}">Şifre sıfırla</button> · <button class="link" data-act="uhist" data-i="${i}">Geçmiş</button> · <button class="link" data-act="ukapat" data-i="${i}">Oturumları kapat</button>${me?'':` · <button class="link" data-act="udel" data-i="${i}">Sil</button>`}</td></tr>`}).join('')}</table></div>
+  ${talepHtml()}${oturHtml()}<p class="hint">Telefon ve tabletten yalnızca "Mobil izin" verilen kullanıcılar girebilir. Bir kullanıcının erişimini hemen kesmek için durumunu "Pasif" yapın; açık oturumu o anda kapanır.</p>
   ${guvHtml()}<div class="lbl">Rollerin ekran yetkileri</div>
   <div class="tbl"><table><tr><th>ROL</th>${sc.map(([k,n])=>`<th>${n}</th>`).join('')}</tr>${Object.keys(ROLES).map(r=>`<tr><td><b>${r}</b></td>${sc.map(([k])=>`<td><input type="checkbox" data-chg="rscr" data-r="${r}" data-k="${k}" ${ROLES[r].scr.includes(k)?'checked':''} ${r==='ADMIN'?'disabled':''}></td>`).join('')}</tr>`).join('')}</table></div>
   <div class="lbl">Hazır neden listeleri</div>
@@ -1512,10 +1510,11 @@ const cfgErr=(()=>{
 const sb=cfgErr?null:window.supabase.createClient(new URL(String(CFG.url).trim()).origin,String(CFG.key).trim());
 const L={ready:false,ver:new Map(),q:Promise.resolve(),busy:0,gen:0,inbox:[],logs:[],skew:0,chan:null,live:false,offline:false,need:false,rr:false,uid:null,prefs:'',maxLog:0,empty:true,edit:null,pres:[],typed:0,focusAt:0,lastMin:Date.now()-Math.random()*6e4,lastFull:Date.now(),lastTry:0,hiddenAt:0,dev:'',t0:''};
 const CID=(()=>{try{let c=localStorage.getItem('takip_cihaz');if(!c||c.length<32){const r=new Uint8Array(20);crypto.getRandomValues(r);c=[...r].map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('takip_cihaz',c)}return c}catch(e){return ''}})();
-const ERM={ofis:'Bu hesapla yalnızca ofis ağından giriş yapılabilir. Ofis dışından veya mobil internetle giriş kapalıdır.',cihaz:`Bu cihaz henüz onaylanmamış. Admin onay verdikten sonra yeniden giriş yapın. Cihaz kodu: ${CID.slice(0,6).toUpperCase()}`,pasif:'Bu hesap henüz etkinleştirilmedi veya pasif durumda. Admin ile görüşün.',oturum:'Oturumunuz doğrulanamadı. Yeniden giriş yapın.'};
+const ERM={ofis:'Bu hesapla yalnızca ofis ağından giriş yapılabilir. Ofis dışından veya mobil internetle giriş kapalıdır.',cihaz:`Bu cihaz henüz onaylanmamış. Admin onay verdikten sonra yeniden giriş yapın. Cihaz kodu: ${CID.slice(0,6).toUpperCase()}`,pasif:'Bu hesap henüz etkinleştirilmedi veya pasif durumda. Admin ile görüşün.',oturum:'Oturumunuz doğrulanamadı. Yeniden giriş yapın.',kapali:'Oturumunuz Admin tarafından sonlandırıldı.'};
+const TUR=(/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?'Mobil':'Bilgisayar')+' · '+(/Edg\//.test(navigator.userAgent)?'Edge':/Firefox\//.test(navigator.userAgent)?'Firefox':/Chrome\//.test(navigator.userAgent)?'Chrome':/Safari\//.test(navigator.userAgent)?'Safari':'Tarayıcı');
 const erMsg=e=>ERM[e.erisim]||ERM.oturum;
 async function erisim(){
-  const r=await sb.rpc('oturum_ac',{cihaz:CID});L.lastAcc=Date.now();
+  const r=await sb.rpc('oturum_ac',{cihaz:CID,tur:TUR});L.lastAcc=Date.now();
   if(r.error){if(/oturum_ac|schema cache|PGRST202/i.test(String(r.error.message)+String(r.error.code)))return;throw r.error}
   if(r.data&&r.data!=='tamam')throw Object.assign(new Error('ERISIM'),{erisim:r.data});
 }
@@ -1690,12 +1689,13 @@ function pump(){
     if(Date.now()-L.lastTry>5000&&!L.busy){L.lastTry=Date.now();L.busy++;load().then(()=>{L.offline=false;L.need=false;closeModal();render();toast('Bağlantı yeniden kuruldu; ekran güncellendi.')}).catch(e=>{if(e.erisim)kick(erMsg(e))}).finally(()=>{L.busy--;setCs()})}
     return;
   }
+  if(Date.now()-(L.lastAcc||0)>5e4){L.lastAcc=Date.now();erisim().catch(e=>{if(e.erisim&&S.me)kick(erMsg(e))})}
   if(S.me.mustpw&&$('#modal').hidden)pwModal(true);
   if(!safe())return;
   if(L.need){L.need=false;L.busy++;load().then(()=>{L.rr=false;rerender()}).catch(e=>{if(e.erisim)return kick(erMsg(e));L.need=true;if(isNet(e))L.offline=true}).finally(()=>{L.busy--;setCs()});return}
   if(L.inbox.length)flush();
   if(L.rr){L.rr=false;rerender()}
-  if(Date.now()-L.lastMin>6e4){L.lastMin=Date.now();if(Date.now()-L.act>IDLE&&!$('#wall')){kick('Uzun süre işlem yapılmadığı için oturumunuz kapatıldı. Yeniden giriş yapın.');return}if(locks())L.rr=true;devir();if(Date.now()-(L.lastAcc||0)>6e5)erisim().catch(e=>{if(e.erisim)kick(erMsg(e))})}
+  if(Date.now()-L.lastMin>6e4){L.lastMin=Date.now();if(Date.now()-L.act>IDLE&&!$('#wall')){kick('Uzun süre işlem yapılmadığı için oturumunuz kapatıldı. Yeniden giriş yapın.');return}if(locks())L.rr=true;devir()}
   if(Date.now()-L.lastFull>6e5)L.need=true;
 }
 setInterval(pump,1000);
@@ -1762,7 +1762,7 @@ login=async function(){
   if(r.error)return lerr(/invalid|credentials/i.test(String(r.error.message))?'Kullanıcı adı veya şifre hatalı.':'Giriş yapılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.');
   await enter(true);
 };
-ACT.logout=()=>{log('Çıkış yaptı');(async()=>{await Promise.resolve();try{await L.q}catch(x){}await leave();const u=$('#l_u');u&&u.focus()})()};
+ACT.logout=()=>{log('Çıkış yaptı');(async()=>{await Promise.resolve();try{await L.q}catch(x){}try{await sb.rpc('oturum_kapat')}catch(x){}await leave();const u=$('#l_u');u&&u.focus()})()};
 /* ---------- ilk kurulum ve deneme verisini silme ---------- */
 function setupAsk(){
   if(!L.empty||!S.me)return;
@@ -1847,6 +1847,30 @@ function guvHtml(){
   <div style="margin-top:8px"><button class="btn${g.cihaz_kisiti?' red':''}" data-act="kisit" data-t="cihaz" data-v="${g.cihaz_kisiti?0:1}">${g.cihaz_kisiti?'Cihaz onayını kapat':'Cihaz onayını aç'}</button></div>
   <p class="hint">Kullanıcı listesindeki "Ofis dışı giriş" kutusu işaretli hesaplar adres kısıtından muaftır. Tarayıcı verileri silinirse cihaz yeniden onay ister. Ofis adresiniz değişir ve kimse giremezse, Supabase panelindeki SQL Editor'da kurulum dosyasının sonundaki acil durum satırını çalıştırın.</p></div>`;
 }
+/* ---------- giriş kayıtları ve oturum sonlandırma (yalnızca Admin) ---------- */
+function oturLoad(force){
+  if(!sb||!raw('users')||(!force&&Date.now()-(L.oturAt||0)<15000))return;L.oturAt=Date.now();
+  sb.rpc('oturum_listesi').then(r=>{if(r.error||!r.data)return;if(JSON.stringify(r.data)!==JSON.stringify(L.otur||null)){L.otur=r.data;L.rr=true}});
+}
+const ODUR={acik:'Açık',cikis:'Çıkış yaptı',sonlandi:'Sonlandırıldı',red_ofis:'Reddedildi · ofis dışı',red_cihaz:'Reddedildi · onaysız cihaz'};
+function oturHtml(){
+  if(!raw('users'))return '';oturLoad();const all=L.otur;
+  if(!all)return '<div class="lbl">Oturumlar ve giriş kayıtları</div><div class="card"><p class="hint" style="margin:0">Yükleniyor…</p></div>';
+  const un=id=>{const u=U.find(u=>u.uid===id);return u?u:{u:'(silinmiş)',n:''}},dt=x=>stamp(new Date(x)).slice(0,11);
+  const open=all.filter(o=>o.durum==='acik'),multi=U.map(u=>({u,ips:[...new Set(open.filter(o=>o.kullanici===u.uid&&o.canli).map(o=>o.ip))]})).filter(x=>x.ips.length>1);
+  const rs=all.filter(o=>(!S.ofl||o.kullanici===S.ofl)&&(S.oall||o.durum==='acik'||o.durum.startsWith('red'))).slice(0,80);
+  return `<div class="lbl">Oturumlar ve giriş kayıtları · ${open.filter(o=>o.canli).length} çevrimiçi</div>
+  ${multi.map(x=>`<div class="lkb"><b>${esc(x.u.u)}</b> hesabı şu an ${x.ips.length} farklı adresten açık: <span class="mono">${x.ips.map(esc).join(' · ')}</span></div>`).join('')}
+  <div class="ph" style="margin-bottom:8px"><select data-chg="ofl"><option value="">Tüm kullanıcılar</option>${U.map(u=>`<option value="${esc(u.uid)}"${S.ofl===u.uid?' selected':''}>${esc(u.u)}</option>`).join('')}</select><select data-chg="oall"><option value="">Açık oturumlar ve reddedilen girişler</option><option value="1"${S.oall?' selected':''}>Tüm geçmiş (kapananlar dahil)</option></select><span class="sp"></span><button class="btn ghost" data-act="oyenile">Yenile</button></div>
+  <div class="tbl"><table><tr><th>KULLANICI</th><th>IP ADRESİ</th><th>CİHAZ</th><th>TÜR</th><th>GİRİŞ</th><th>SON GÖRÜLME</th><th>DURUM</th><th>İŞLEM</th></tr>${rs.map(o=>{const u=un(o.kullanici),red=o.durum.startsWith('red');
+    return `<tr><td><span class="pl">${esc(u.u)}</span>${o.bu?'<span class="tag">siz</span>':''}</td><td class="mono">${esc(o.ip||'—')}</td><td><span class="mono">${esc(o.cihaz||'')}</span>${o.cihaz_ad?`<small>${esc(o.cihaz_ad)}</small>`:''}</td><td>${esc(o.tur||'')}</td><td>${dt(o.baslangic)}</td><td>${dt(o.son)}</td><td>${o.durum==='acik'?(o.canli?'<span class="pill" style="--c:#3f9b46">Çevrimiçi</span>':'<span class="pill" style="--c:#c9cdd3">Açık · beklemede</span>'):`<span class="${red?'red':''}" style="${red?'font-weight:600':'color:var(--mute)'}">${ODUR[o.durum]||esc(o.durum)}</span>`}</td><td>${o.durum==='acik'&&!o.bu?`<button class="link" data-act="osonl" data-sid="${esc(o.oturum)}" data-u="${esc(u.u)}" data-ip="${esc(o.ip||'')}">Sonlandır</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" style="color:var(--mute)">Kayıt yok</td></tr>'}</table></div>
+  <p class="hint">Her giriş, bağlanılan internet adresi ve cihazıyla birlikte kaydedilir ve 180 gün saklanır. Sonlandırılan oturum en geç bir dakika içinde kapanır. Kişi şifreyi biliyorsa yeniden giriş yapabilir; tamamen engellemek için "Şifre sıfırla" ile şifreyi değiştirin veya hesabı Pasif yapın. Yanlış şifre denemeleri burada görünmez; onlar Supabase panelindeki Authentication kayıtlarında tutulur.</p>`;
+}
+ACT.oyenile=()=>{oturLoad(true);guvLoad(true)};
+ACT.osonl=el=>{if(!raw('users'))return deny();const d=el.dataset;ask(`${d.u} hesabının ${d.ip||'bilinmeyen adres'} adresinden açık oturumu sonlandırılsın mı?`,()=>{sb.rpc('oturum_sonlandir',{hedef:d.sid}).then(r=>{if(r.error)throw r.error;if(r.data!=='tamam')return warn('İşlem yapılamadı',GERR[r.data]||'İşlem yapılamadı.');tx(()=>log(`${d.u}: oturum sonlandırıldı (${d.ip||'adres yok'})`),false,true);oturLoad(true);toast(`${d.u} oturumu sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
+ACT.ukapat=el=>{if(!raw('users'))return deny();const u=U[+el.dataset.i];ask(`${u.u} hesabının tüm açık oturumları sonlandırılsın mı?${u===S.me?' Bu bilgisayardaki oturumunuz açık kalır.':''}`,()=>{sb.rpc('kullanici_oturum_kapat',{hedef:u.uid}).then(r=>{if(r.error)throw r.error;tx(()=>log(`${u.u}: tüm oturumları sonlandırıldı`),false,true);oturLoad(true);toast(`${u.u} hesabının oturumları sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
+CHG.ofl=el=>{S.ofl=el.value};CHG.oall=el=>{S.oall=el.value==='1'};
+['oyenile','osonl','ukapat'].forEach(a=>NOUNDO.add(a));
 const GERR={ipyok:'Sunucu bağlantı adresinizi okuyamadı; bu durumda kısıt açılamaz.',ipliste:'Önce şu an bağlandığınız adresi izinli listeye ekleyin; aksi halde kendinizi de dışarıda bırakırsınız.',oturum:'Oturumunuz doğrulanamadı. Çıkış yapıp yeniden girin ve tekrar deneyin.',cihaz:'Bu tarayıcı cihaz kodu üretemedi; cihaz onayı açılamaz.',gecersiz:'Adres geçersiz. Örnek: 85.105.10.20',kilit:'Bu işlem sizi sistemin dışında bırakır; yapılmadı.'};
 const guvRun=(fn,args,logx)=>sb.rpc(fn,args).then(r=>{if(r.error)throw r.error;if(r.data!=='tamam'){warn('İşlem yapılamadı',GERR[r.data]||'İşlem yapılamadı.');return}closeModal();tx(()=>log(logx),false,true);guvLoad(true)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'));
 ACT.ipadd=el=>{if(!raw('users'))return deny();const man=el.dataset.m==='man';openModal(man?'İzinli adres ekle':'Şu anki adresimi ekle',`<div class="form">${man?'<label>İnternet adresi (IP)</label><input id="ip_a" class="mono" placeholder="ör. 85.105.10.20" autocomplete="off">':`<label>Adres</label><input class="mono" value="${esc(L.guv.ip)}" disabled>`}<label>Açıklama</label><input id="ip_n" placeholder="ör. Merkez ofis" maxlength="60"></div>`,`<button class="btn ghost" data-act="close">Vazgeç</button><button class="btn" data-act="ipadds" data-m="${man?'man':'cur'}">Ekle</button>`)};
