@@ -613,7 +613,7 @@ function rOzet(){
    }).join('');
  }).join('')+(un.length?`<div class="gh"><span class="red">Atanmamış</span><span>${un.length} araç</span></div><div class="bar go" data-act="ozx" data-col="-"><span class="red">Hiçbir sütunda değil</span><i><u style="width:${un.length/mxa*100}%"></u></i><b class="red">${un.length}</b></div>`+(S.ozx.has('-')?chips(un):''):'');
  const dt=new Date(S.date+'T12:00:00').toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
- return `<div class="ozw"><div class="ozh"><h2>Günlük özet</h2><span>${dt}</span><span class="sp"></span><button class="btn ghost" id="vnc" data-act="notes" title="Vardiya notları">Vardiya notları${newNotes().length?`<b class="nd">${newNotes().length}</b>`:''}</button><button class="btn ghost" data-act="days">Gün sonu özetleri</button></div>
+ return `<div class="ozw"><div class="ozh"><h2>Günlük özet</h2><span>${dt}</span><span class="sp"></span><button class="btn ghost" id="vnc" data-act="notes" title="Vardiya notları">Vardiya notları${newNotes().length?`<b class="nd">${newNotes().length}</b>`:''}</button>${canGun()?'<button class="btn ghost" data-act="days">Gün sonu özetleri</button>':''}</div>
  <div class="kpis">${kpi('Toplam araç',V.length,'filodaki tüm araçlar',0,'all')}${kpi('Çalışan araç',work,'şu an işte olanlar',0,'work')}${kpi('Boşta yatan',id.length,'iş veya şoför bekleyenler',0,'idle')}${kpi('Arızalı / bakımda',br.length,'çalışamayan araçlar',1,'bad')}${kpi('İzinli şoför',lv.length,'bugün izinde olanlar',0,'lv')}</div>
  <div class="g2">
   <section class="card"><h3>Araçlar şu an nerede?<button class="link" data-act="tab" data-k="takip">Takip ›</button></h3><p class="meta">Her sütundaki araç sayısı · plakaları görmek için satıra tıklayın</p>${where}</section>
@@ -1629,6 +1629,7 @@ function applyDoc(k,a,v){
   if(k==='atp'){ATP[a]=v;return}
   if(k==='roller'){if(ROLES[a]&&v&&Array.isArray(v.scr))ROLES[a].scr=v.scr;return}
   if(k==='ayar'){if(a==='nedenler'&&v&&v.a&&v.b)S.reasons=v;else if(a==='gun'&&v)setToday(v.today);return}
+  if(k==='gun'&&!canGun())return;
   const c=COLL[k];if(!c)return;const arr=c.get(),i=arr.findIndex(o=>c.key(o)===a);
   if(i>=0)arr[i]=v;else if(c.rev)arr.unshift(v);else arr.push(v);
   if(k==='sutun')COLS.sort((x,y)=>(x._o||0)-(y._o||0));
@@ -1804,6 +1805,7 @@ function gunDet(day){
 }
 const GK={b:['Boş alınan konteynerler',['KONTEYNER NO','PLAKA','SAAT','ACENTE','REFERANS']],a:['Alınan ithalat konteynerleri',['KONTEYNER NO','PLAKA','LİMAN','GİDECEĞİ YER']],d:['Ertesi güne devreden ithalat konteynerleri',['KONTEYNER NO','LİMAN','GİDECEĞİ YER','İŞLEM BİTİŞ']],s:['Çıkartılamayan ithalat konteynerleri',['KONTEYNER NO','LİMAN','GİDECEĞİ YER','İŞLEM BİTİŞ']],z:['Arızalı / bakımdaki araçlar',['PLAKA','DURUM','NEDEN']]};
 const GC=[['b','BOŞ ALINAN','bos'],['a','İTHALAT ALINAN','alinan'],['d','DEVREDEN','devir'],['s','ÇIKARTILAMAYAN','stuck'],['z','ARIZALI ARAÇ','ariza']];
+const canGun=()=>!!S.me&&['YÖNETİM','ADMIN','RAMPA YÖNETİM','GARAJ YÖNETİM'].includes(S.me.role);
 const monOf=d=>addD0(d,-((new Date(d+'T12:00:00').getDay()+6)%7));
 L.gunC={};
 const gunRec=day=>S.days.find(d=>d.day===day)||L.gunC[day]||null;
@@ -1815,7 +1817,7 @@ function gunRow(day){
 function gunModal(){
   S.gv='hafta';if(!S.gw||S.gw>monOf(TODAY))S.gw=monOf(TODAY);
   const days=[0,1,2,3,4,5,6].map(i=>addD0(S.gw,i)),eski=addD0(TODAY,-80),need=days.filter(d=>d<eski&&!gunRec(d)&&!(d in L.gunC));
-  if(need.length&&sb){need.forEach(d=>L.gunC[d]=null);sb.rpc('gun_getir',{ilk:need[0],son:need[need.length-1]}).then(r=>{(r.data||[]).forEach(x=>{if(x&&x.day)L.gunC[x.day]=x});if(!$('#modal').hidden&&S.gv==='hafta')gunModal()},()=>{})}
+  if(need.length&&sb){need.forEach(d=>L.gunC[d]=null);sb.rpc('gun_getir',{ilk:need[0],son:need[need.length-1]}).then(r=>{(r.data||[]).forEach(x=>{if(x&&x.day)L.gunC[x.day]=x});if(!$('#modal').hidden&&S.gv==='hafta'&&canGun())gunModal()},()=>{})}
   const rows=days.map(gunRow),tot=k=>rows.reduce((t,r)=>t+(r?r.n[k]:0),0),f=d=>new Date(d+'T12:00:00'),son=S.gw>=monOf(TODAY);
   const bas=`${f(days[0]).toLocaleDateString('tr-TR',{day:'numeric',month:'long'})} – ${f(days[6]).toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'})}`;
   const num=(r,k)=>r.n[k]?`<button class="link" data-act="gdet" data-day="${r.day}" data-k="${k}" title="Listeyi göster" style="padding:0;font-size:16px;font-weight:700${k==='s'?';color:var(--red)':';color:var(--ink);text-decoration:underline'}">${r.n[k]}</button>`:'<span style="color:#b4b9c1">0</span>';
@@ -1832,14 +1834,27 @@ PG.gd=()=>{
   return `<div class="tbl raw"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rs.slice(pg.from,pg.to).map(r=>`<tr>${h.map((x,i)=>`<td${i===0||x==='PLAKA'?' class="pl"':''}>${esc(r[i]==null?'':r[i])}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${h.length}" style="color:var(--mute)">Eşleşen kayıt yok</td></tr>`}</table></div>`+pg.html;
 };
 Object.assign(ACT,{
-  days:()=>{S.gw=monOf(S.date>TODAY?TODAY:S.date);gunModal()},
-  gw:el=>{const d=+el.dataset.d;S.gw=d?addD0(S.gw,d):monOf(TODAY);gunModal()},
+  days:()=>{if(!canGun())return deny();S.gw=monOf(S.date>TODAY?TODAY:S.date);gunModal()},
+  gw:el=>{if(!canGun())return deny();const d=+el.dataset.d;S.gw=d?addD0(S.gw,d):monOf(TODAY);gunModal()},
   gback:()=>gunModal(),
   gdet:el=>{
-    const day=el.dataset.day,k=el.dataset.k,r=gunRow(day);if(!r)return;const kayitli=!!(r.det&&r.kayit),det=r.det||gunDet(day);
-    S.gv='ayrinti';S.gd={day,k,rows:det[k]||[]};S.pg.gd={q:'',p:0};
-    openModal(`${fd(day)} · ${GK[k][0]} (${S.gd.rows.length})`,qbox('gd',k==='z'?'Plaka veya neden ara':'Konteyner, plaka veya yer ara')+region('gd')+(day===TODAY?'<p class="hint">Bugün henüz kapanmadı; liste şu anki durumu gösterir.</p>':kayitli?'':'<p class="hint">Bu gün için ayrıntı kaydı tutulmamış; liste eldeki kayıtlardan hesaplanmıştır ve o günkü sayıdan farklı olabilir.</p>'),
-      `<button class="btn ghost" data-act="gback">‹ Haftaya dön</button><button class="btn ghost" data-act="gkopya">${k==='z'?'Plakaları':'Numaraları'} kopyala</button><button class="btn" data-act="close">Kapat</button>`);
+    if(!canGun())return deny();
+    const day=el.dataset.day,k=el.dataset.k,ln=el.dataset.ln||'',r=gunRow(day);if(!r)return;const kayitli=!!(r.det&&r.kayit),det=r.det||gunDet(day),all=det[k]||[];
+    const not=day===TODAY?'<p class="hint">Bugün henüz kapanmadı; liste şu anki durumu gösterir.</p>':kayitli?'':'<p class="hint">Bu gün için ayrıntı kaydı tutulmamış; liste eldeki kayıtlardan hesaplanmıştır ve o günkü sayıdan farklı olabilir.</p>';
+    if(k==='b'&&!ln){
+      /* boş alımlar: önce acente bazlı özet, numaralar isteğe bağlı */
+      const g=new Map();all.forEach(x=>{const a=x[3]||'Acente girilmemiş',o=g.get(a)||g.set(a,{n:0,refs:new Map()}).get(a);o.n++;o.refs.set(x[4]||'—',(o.refs.get(x[4]||'—')||0)+1)});
+      const rows=[...g.entries()].sort((x,y)=>y[1].n-x[1].n||x[0].localeCompare(y[0],'tr')),mx=Math.max(1,...rows.map(x=>x[1].n));
+      S.gv='acente';
+      openModal(`${fd(day)} · Boş alınan konteynerler · acente özeti`,`<div class="tbl raw"><table><tr><th>ACENTE</th><th>REFERANSLAR</th><th>ALIM</th><th></th></tr>${rows.map(([a,o])=>`<tr><td><b>${esc(a)}</b><div class="prog" style="margin-top:6px;min-width:90px"><i style="width:${o.n/mx*100}%"></i></div></td><td style="white-space:normal">${[...o.refs.entries()].map(([rf,c])=>`<span class="mono">${esc(rf)}</span> <small style="margin:0 10px 0 2px">${c} alım</small>`).join('')}</td><td><b style="font-size:17px">${o.n}</b></td><td><button class="addb" data-act="gdet" data-day="${day}" data-k="b" data-ln="${esc(a)}">Numaraları gör</button></td></tr>`).join('')||'<tr><td colspan="4" style="color:var(--mute)">Bu gün boş konteyner alınmamış</td></tr>'}
+      <tr style="font-weight:700;background:var(--soft)"><td>TOPLAM</td><td>${rows.length} acente</td><td>${all.length}</td><td></td></tr></table></div>${not}`,
+        `<button class="btn ghost" data-act="gback">‹ Haftaya dön</button>${all.length?`<button class="btn ghost" data-act="gdet" data-day="${day}" data-k="b" data-ln="*">Tüm numaralar</button>`:''}<button class="btn" data-act="close">Kapat</button>`);
+      $('#mbox').classList.add('wide');return;
+    }
+    const rows=k==='b'&&ln!=='*'?all.filter(x=>(x[3]||'Acente girilmemiş')===ln):all;
+    S.gv='ayrinti';S.gd={day,k,rows};S.pg.gd={q:'',p:0};
+    openModal(`${fd(day)} · ${k==='b'&&ln!=='*'?ln+' · boş alınan konteynerler':GK[k][0]} (${rows.length})`,qbox('gd',k==='z'?'Plaka veya neden ara':'Konteyner, plaka veya yer ara')+region('gd')+not,
+      `<button class="btn ghost" data-act="${k==='b'?'gdet':'gback'}" data-day="${day}" data-k="b">‹ ${k==='b'?'Acente özetine dön':'Haftaya dön'}</button><button class="btn ghost" data-act="gkopya">${k==='z'?'Plakaları':'Numaraları'} kopyala</button><button class="btn" data-act="close">Kapat</button>`);
     $('#mbox').classList.add('wide');
   },
   gkopya:()=>{const x=S.gd.rows.map(r=>r[0]).join('\n');if(!x)return;const fb=()=>{openModal('Listeyi kopyalayın',`<p class="hint">Metni seçip kopyalayın.</p><textarea rows="10" style="width:100%;border:1px solid var(--line);border-radius:6px;padding:8px" class="mono">${esc(x)}</textarea>`,'<button class="btn" data-act="gback">Tamam</button>')};
@@ -2096,7 +2111,7 @@ const _rOzet=rOzet;rOzet=function(){
   ${n0?`<button class="mnote" data-act="notes"><i>${nn.length>1?nn.length+' YENİ NOT':'YENİ NOT'}</i><span>${esc(n0.x)}<small>${esc(n0.u)} · ${n0.t}</small></span></button>`:''}
   <div class="mseg">${[['a','Araçlar'],['k','Konteyner'],['u','Uyarılar'+(uy?' · '+uy:'')]].map(([k,l])=>`<button class="${sg===k?'on':''}" data-act="oseg" data-s="${k}">${l}</button>`).join('')}</div>
   ${body}
-  <div class="mbtn2"><button class="btn ghost" id="vnc" data-act="notes">Vardiya notları</button><button class="btn ghost" data-act="days">Gün sonu özetleri</button></div>`;
+  <div class="mbtn2"${canGun()?'':' style="grid-template-columns:1fr"'}><button class="btn ghost" id="vnc" data-act="notes">Vardiya notları</button>${canGun()?'<button class="btn ghost" data-act="days">Gün sonu özetleri</button>':''}</div>`;
 };
 ACT.oseg=el=>{S.oseg=el.dataset.s;render()};
 ACT.oband=el=>{const b=+el.dataset.b;S.mob=(S.mob==null?0:S.mob)===b?-1:b;render()};
@@ -2168,7 +2183,7 @@ function rMenuM(){
   const pg=[['rampa','Rampa'],['garaj','Garaj'],['log','Geçmiş'],['users','Kullanıcılar ve güvenlik',raw('users')&&L.talep.length?L.talep.length+' talep':'']].filter(x=>hasT(x[0])).map(([k,l,t])=>nv(`data-act="tab" data-k="${k}"`,l,t)).join('');
   return `<div class="mprof"><i aria-hidden="true">${esc(ini)}</i><div><b>${esc(u.n)}</b><span>${esc(u.role)}</span></div><button data-act="logout">Çıkış</button></div>
   <label class="mday">Görüntülenen gün<input type="date" data-chg="mdate" max="${TODAY}" value="${S.date}"></label>
-  <div class="mh2">Sayfalar</div><div class="mcard">${pg}${nv('data-act="days"','Gün sonu özetleri')}${nv('data-act="notes"','Vardiya notları',newNotes().length?newNotes().length+' yeni':'')}</div>
+  <div class="mh2">Sayfalar</div><div class="mcard">${pg}${canGun()?nv('data-act="days"','Gün sonu özetleri'):''}${nv('data-act="notes"','Vardiya notları',newNotes().length?newNotes().length+' yeni':'')}</div>
   <div class="mh2">Hesabım</div><div class="mcard">${nv('data-act="npref"','Bildirim tercihleri')}${nv('data-act="view"','Görünümüm')}${nv('data-act="mypw"','Şifremi değiştir')}${nv('data-act="tour"','Yardım ve tanıtım turu')}</div>
   <div class="mfoot"><span style="font-weight:700;color:${L.offline?'#c8102e':L.live?'#1e7d34':'#a05a00'}">● ${L.offline?'bağlantı yok':L.live?'canlı':'bağlanıyor…'}</span> · Çağrı Nakliyat Operasyon Sistemi</div>`;
 }
