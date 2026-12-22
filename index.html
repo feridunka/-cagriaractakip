@@ -1659,6 +1659,8 @@ function locks(){
   Object.keys(best).forEach(p=>{if(best[p].id!==SID)lk[p]=best[p].n});
   const ch=JSON.stringify(lk)!==JSON.stringify(S.lock);S.lock=lk;return ch;
 }
+/* Admin bir oturumu kapattığında tüm açık ekranlara 'kendini sunucuda doğrula' sinyali gider; kararı yine sunucu verir */
+function denetle(){try{if(L.chan&&L.live)L.chan.send({type:'broadcast',event:'denetle',payload:{t:Date.now()}})}catch(x){}}
 function track(){if(L.chan&&L.live&&S.me)L.chan.track({u:S.me.u,n:S.me.n,role:S.me.role,dev:L.dev,t:L.t0,edit:L.edit})}
 function presSync(){
   const st=L.chan?L.chan.presenceState():{},all=[];
@@ -1673,6 +1675,7 @@ function subscribe(){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'gecmis'},p=>L.inbox.push({t:'g',r:p.new}))
     .on('postgres_changes',{event:'*',schema:'public',table:'kullanici'},()=>refreshUsers())
     .on('postgres_changes',{event:'*',schema:'public',table:'sifre_talebi'},()=>{L.need=true})
+    .on('broadcast',{event:'denetle'},()=>{L.lastAcc=0})
     .on('presence',{event:'sync'},presSync)
     .subscribe(st=>{if(st==='SUBSCRIBED'){L.live=true;L.need=true;track()}else L.live=false;setCs()});
 }
@@ -1704,14 +1707,75 @@ document.addEventListener('keydown',()=>{L.typed=Date.now()},true);
 document.addEventListener('focusin',()=>{L.focusAt=Date.now()},true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)L.hiddenAt=Date.now();else if(L.hiddenAt&&Date.now()-L.hiddenAt>6e4)L.need=true});
 addEventListener('online',()=>{L.lastTry=0});
+/* ---------- gün sonu özetleri: haftalık gezinme ve konteyner numaralı ayrıntı ---------- */
+/* Bir günün ayrıntı dökümü. Gün devrinde kalıcı olarak kaydedilir; kaydı olmayan günler için eldeki verilerden hesaplanır. */
+function gunDet(day){
+  const sd=S.date;S.date=day;
+  try{
+    const cur=ithRows(day),al=r=>!!r.p&&(r.done||TODAY)===day,bt=r=>((fd(r.d)||'')+' '+(r.h||'')).trim();
+    const dv=cur.filter(r=>!al(r));
+    return {
+      b:R.flatMap(r=>r.items.filter(x=>x.day===day).map(x=>[x.k,x.p,x.t,r.line,r.ref])),
+      a:cur.filter(al).map(r=>[r.k,r.p,r.port,r.dest]),
+      d:dv.map(r=>[r.k,r.port,r.dest,bt(r)]),
+      s:dv.filter(r=>ist(r)==='acil').map(r=>[r.k,r.port,r.dest,bt(r)]),
+      z:day>=TODAY?V.filter(broken).map(v=>[v.p,v.st,v.note]):S.faults.filter(f=>f.in<=day&&(!f.out||f.out>=day)).map(f=>[f.p,f.kind,f.reason])
+    };
+  }finally{S.date=sd}
+}
+const GK={b:['Boş alınan konteynerler',['KONTEYNER NO','PLAKA','SAAT','ACENTE','REFERANS']],a:['Alınan ithalat konteynerleri',['KONTEYNER NO','PLAKA','LİMAN','GİDECEĞİ YER']],d:['Ertesi güne devreden ithalat konteynerleri',['KONTEYNER NO','LİMAN','GİDECEĞİ YER','İŞLEM BİTİŞ']],s:['Çıkartılamayan ithalat konteynerleri',['KONTEYNER NO','LİMAN','GİDECEĞİ YER','İŞLEM BİTİŞ']],z:['Arızalı / bakımdaki araçlar',['PLAKA','DURUM','NEDEN']]};
+const GC=[['b','BOŞ ALINAN','bos'],['a','İTHALAT ALINAN','alinan'],['d','DEVREDEN','devir'],['s','ÇIKARTILAMAYAN','stuck'],['z','ARIZALI ARAÇ','ariza']];
+const monOf=d=>addD0(d,-((new Date(d+'T12:00:00').getDay()+6)%7));
+L.gunC={};
+const gunRec=day=>S.days.find(d=>d.day===day)||L.gunC[day]||null;
+function gunRow(day){
+  if(day>TODAY)return null;const r=day<TODAY?gunRec(day):null;
+  if(r)return {day,kayit:true,det:r.det||null,n:Object.fromEntries(GC.map(c=>[c[0],r[c[2]]||0]))};
+  const det=gunDet(day);return {day,kayit:false,det,n:Object.fromEntries(GC.map(c=>[c[0],det[c[0]].length]))};
+}
+function gunModal(){
+  S.gv='hafta';if(!S.gw||S.gw>monOf(TODAY))S.gw=monOf(TODAY);
+  const days=[0,1,2,3,4,5,6].map(i=>addD0(S.gw,i)),eski=addD0(TODAY,-80),need=days.filter(d=>d<eski&&!gunRec(d)&&!(d in L.gunC));
+  if(need.length&&sb){need.forEach(d=>L.gunC[d]=null);sb.rpc('gun_getir',{ilk:need[0],son:need[need.length-1]}).then(r=>{(r.data||[]).forEach(x=>{if(x&&x.day)L.gunC[x.day]=x});if(!$('#modal').hidden&&S.gv==='hafta')gunModal()},()=>{})}
+  const rows=days.map(gunRow),tot=k=>rows.reduce((t,r)=>t+(r?r.n[k]:0),0),f=d=>new Date(d+'T12:00:00'),son=S.gw>=monOf(TODAY);
+  const bas=`${f(days[0]).toLocaleDateString('tr-TR',{day:'numeric',month:'long'})} – ${f(days[6]).toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'})}`;
+  const num=(r,k)=>r.n[k]?`<button class="link" data-act="gdet" data-day="${r.day}" data-k="${k}" title="Listeyi göster" style="padding:0;font-size:16px;font-weight:700${k==='s'?';color:var(--red)':';color:var(--ink);text-decoration:underline'}">${r.n[k]}</button>`:'<span style="color:#b4b9c1">0</span>';
+  openModal('Gün sonu özetleri',`<div class="ndn"><button class="btn ghost" data-act="gw" data-d="-7" title="Önceki hafta">‹</button><b>${son?'Bu hafta · ':''}${bas}</b><button class="btn ghost" data-act="gw" data-d="7" title="Sonraki hafta" ${son?'disabled':''}>›</button></div>
+  <div class="ndc">Tarihe git: <input type="date" data-chg="gdate" max="${TODAY}" value="${S.gw}" style="border:1px solid var(--line);border-radius:6px;padding:4px 8px">${son?'':'<button data-act="gw" data-d="0">Bu haftaya dön</button>'}</div>
+  <div class="tbl raw"><table><tr><th>GÜN</th>${GC.map(c=>`<th>${c[1]}</th>`).join('')}</tr>${days.map((d,i)=>{const r=rows[i],ad=f(d).toLocaleDateString('tr-TR',{weekday:'long'});
+    return r?`<tr><td><b>${fd(d)}</b><small>${ad}</small>${d===TODAY?'<span class="tag">bugün · sürüyor</span>':r.kayit?'':'<small>kayıtsız gün · hesaplandı</small>'}</td>${GC.map(c=>`<td>${num(r,c[0])}</td>`).join('')}</tr>`:`<tr><td style="color:var(--mute)"><b>${fd(d)}</b><small>${ad}</small></td><td colspan="5" style="color:var(--mute)">Henüz gelmedi</td></tr>`}).join('')}
+  <tr style="font-weight:700;background:var(--soft)"><td>HAFTA TOPLAMI</td><td>${tot('b')}</td><td>${tot('a')}</td><td colspan="3" style="font-weight:400;color:var(--mute)">devreden, çıkartılamayan ve arızalı sayıları gün sonundaki durumdur; toplanmaz</td></tr></table></div>
+  <p class="hint">Bir sayıya basınca o güne ait konteyner numaraları (veya plakalar) listelenir. Her gün devrinde o günün sayıları ve listeleri kalıcı olarak kaydedilir; sonradan değişmez.</p>`,'<button class="btn" data-act="close">Kapat</button>');
+  $('#mbox').classList.add('wide');
+}
+PG.gd=()=>{
+  const g=S.gd,rs=g.rows.filter(r=>hit('gd',...r)),pg=pager('gd',rs.length,12),h=GK[g.k][1];
+  return `<div class="tbl raw"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rs.slice(pg.from,pg.to).map(r=>`<tr>${h.map((x,i)=>`<td${i===0||x==='PLAKA'?' class="pl"':''}>${esc(r[i]==null?'':r[i])}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${h.length}" style="color:var(--mute)">Eşleşen kayıt yok</td></tr>`}</table></div>`+pg.html;
+};
+Object.assign(ACT,{
+  days:()=>{S.gw=monOf(S.date>TODAY?TODAY:S.date);gunModal()},
+  gw:el=>{const d=+el.dataset.d;S.gw=d?addD0(S.gw,d):monOf(TODAY);gunModal()},
+  gback:()=>gunModal(),
+  gdet:el=>{
+    const day=el.dataset.day,k=el.dataset.k,r=gunRow(day);if(!r)return;const kayitli=!!(r.det&&r.kayit),det=r.det||gunDet(day);
+    S.gv='ayrinti';S.gd={day,k,rows:det[k]||[]};S.pg.gd={q:'',p:0};
+    openModal(`${fd(day)} · ${GK[k][0]} (${S.gd.rows.length})`,qbox('gd',k==='z'?'Plaka veya neden ara':'Konteyner, plaka veya yer ara')+region('gd')+(day===TODAY?'<p class="hint">Bugün henüz kapanmadı; liste şu anki durumu gösterir.</p>':kayitli?'':'<p class="hint">Bu gün için ayrıntı kaydı tutulmamış; liste eldeki kayıtlardan hesaplanmıştır ve o günkü sayıdan farklı olabilir.</p>'),
+      `<button class="btn ghost" data-act="gback">‹ Haftaya dön</button><button class="btn ghost" data-act="gkopya">${k==='z'?'Plakaları':'Numaraları'} kopyala</button><button class="btn" data-act="close">Kapat</button>`);
+    $('#mbox').classList.add('wide');
+  },
+  gkopya:()=>{const x=S.gd.rows.map(r=>r[0]).join('\n');if(!x)return;const fb=()=>{openModal('Listeyi kopyalayın',`<p class="hint">Metni seçip kopyalayın.</p><textarea rows="10" style="width:100%;border:1px solid var(--line);border-radius:6px;padding:8px" class="mono">${esc(x)}</textarea>`,'<button class="btn" data-act="gback">Tamam</button>')};
+    try{navigator.clipboard.writeText(x).then(()=>toast(`${S.gd.rows.length} satır kopyalandı`),fb)}catch(e){fb()}}
+});
+CHG.gdate=el=>{if(el.value&&el.value<=TODAY){S.gw=monOf(el.value);gunModal()}};
+['gw','gback','gdet','gkopya'].forEach(a=>NOUNDO.add(a));
 /* ---------- gün devri: gece yarısından sonra ilk açık ekran kendiliğinden yapar ---------- */
 function devir(){
   if(L.empty||!L.ready||!S.me||!(raw('ops.edit')||raw('ith.edit')))return;const rt=realToday();if(rt<=TODAY)return;
   tx(()=>{
     const sd=S.date,old=TODAY;S.date=old;
-    const cur=ithRows(old),g=cur.filter(r=>r.p).length,c=cur.length-g,st0=cur.filter(r=>!r.p&&ist(r)==='acil').length;
+    const det=gunDet(old),cur=ithRows(old),g=det.a.length,c=det.d.length;
     cur.forEach(r=>{if(r.p&&!r.done)r.done=old});
-    if(!S.days.some(d=>d.day===old))S.days.unshift({day:old,bos:taken(),alinan:g,devir:c,stuck:st0,ariza:cnt(broken)});
+    if(!S.days.some(d=>d.day===old))S.days.unshift({day:old,bos:det.b.length,alinan:g,devir:c,stuck:det.s.length,ariza:det.z.length,det});
     const nl=addD0(rt,-14),al=addD0(rt,-30);S.ntf=S.ntf.filter(x=>x.day>=nl);S.arch=S.arch.filter(x=>x.day>=al);
     TODAY=rt;ATY=rt.slice(0,4);S.date=rt;S.sel.clear();
     log(`Otomatik gün devri ${fd(old)} → ${fd(rt)}: ${c} ithalat konteyneri yeni güne aktarıldı, ${g} alınan konteyner kapatıldı`);
@@ -1820,7 +1884,7 @@ ACT.tpgen=()=>{$('#tp_x').value=genPw()};
 ACT.upws=el=>{
   if(!raw('users'))return deny();const u=U[+el.dataset.i],p=$('#tp_x').value.trim();if(!pwOk(p))return $('#tp_e').textContent=PWRULE;
   $('#tp_e').textContent='Kaydediliyor…';
-  sb.rpc('sifre_ata',{hedef:u.uid,yeni:p}).then(r=>{if(r.error)throw r.error;closeModal();tx(()=>log(`${u.u}: geçici şifre tanımlandı`),false,true);L.need=true;toast(`${u.u} için geçici şifre tanımlandı.`)})
+  sb.rpc('sifre_ata',{hedef:u.uid,yeni:p}).then(r=>{if(r.error)throw r.error;closeModal();denetle();tx(()=>log(`${u.u}: geçici şifre tanımlandı`),false,true);L.need=true;toast(`${u.u} için geçici şifre tanımlandı.`)})
     .catch(()=>{const e=$('#tp_e');if(e)e.textContent='Şifre tanımlanamadı. Bağlantıyı kontrol edip yeniden deneyin.'});
 };
 ACT.tkapat=el=>{if(!raw('users'))return deny();sb.rpc('talep_kapat',{tid:+el.dataset.id}).then(r=>{if(r.error)return;L.talep=L.talep.filter(t=>String(t.id)!==el.dataset.id);tx(()=>log('Şifre yenileme talebi kapatıldı'),false,true);render()})};
@@ -1864,15 +1928,15 @@ function oturHtml(){
   <div class="ph" style="margin-bottom:8px"><select data-chg="ofl"><option value="">Tüm kullanıcılar</option>${U.map(u=>`<option value="${esc(u.uid)}"${S.ofl===u.uid?' selected':''}>${esc(u.u)}</option>`).join('')}</select><select data-chg="oall"><option value="">Açık oturumlar ve reddedilen girişler</option><option value="1"${S.oall?' selected':''}>Tüm geçmiş (kapananlar dahil)</option></select><span class="sp"></span><button class="btn ghost" data-act="oyenile">Yenile</button></div>
   <div class="tbl"><table><tr><th>KULLANICI</th><th>IP ADRESİ</th><th>CİHAZ</th><th>TÜR</th><th>GİRİŞ</th><th>SON GÖRÜLME</th><th>DURUM</th><th>İŞLEM</th></tr>${rs.map(o=>{const u=un(o.kullanici),red=o.durum.startsWith('red');
     return `<tr><td><span class="pl">${esc(u.u)}</span>${o.bu?'<span class="tag">siz</span>':''}</td><td class="mono">${esc(o.ip||'—')}</td><td><span class="mono">${esc(o.cihaz||'')}</span>${o.cihaz_ad?`<small>${esc(o.cihaz_ad)}</small>`:''}</td><td>${esc(o.tur||'')}</td><td>${dt(o.baslangic)}</td><td>${dt(o.son)}</td><td>${o.durum==='acik'?(o.canli?'<span class="pill" style="--c:#3f9b46">Çevrimiçi</span>':'<span class="pill" style="--c:#c9cdd3">Açık · beklemede</span>'):`<span class="${red?'red':''}" style="${red?'font-weight:600':'color:var(--mute)'}">${ODUR[o.durum]||esc(o.durum)}</span>`}</td><td>${o.durum==='acik'&&!o.bu?`<button class="link" data-act="osonl" data-sid="${esc(o.oturum)}" data-u="${esc(u.u)}" data-ip="${esc(o.ip||'')}">Sonlandır</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" style="color:var(--mute)">Kayıt yok</td></tr>'}</table></div>
-  <p class="hint">Her giriş, bağlanılan internet adresi ve cihazıyla birlikte kaydedilir ve 180 gün saklanır. Sonlandırılan oturum en geç bir dakika içinde kapanır. Kişi şifreyi biliyorsa yeniden giriş yapabilir; tamamen engellemek için "Şifre sıfırla" ile şifreyi değiştirin veya hesabı Pasif yapın. Yanlış şifre denemeleri burada görünmez; onlar Supabase panelindeki Authentication kayıtlarında tutulur.</p>`;
+  <p class="hint">Her giriş, bağlanılan internet adresi ve cihazıyla birlikte kaydedilir ve 180 gün saklanır. Sonlandırılan oturum birkaç saniye içinde kapanır. Kişi şifreyi biliyorsa yeniden giriş yapabilir; tamamen engellemek için "Şifre sıfırla" ile şifreyi değiştirin veya hesabı Pasif yapın. Yanlış şifre denemeleri burada görünmez; onlar Supabase panelindeki Authentication kayıtlarında tutulur.</p>`;
 }
 ACT.oyenile=()=>{oturLoad(true);guvLoad(true)};
-ACT.osonl=el=>{if(!raw('users'))return deny();const d=el.dataset;ask(`${d.u} hesabının ${d.ip||'bilinmeyen adres'} adresinden açık oturumu sonlandırılsın mı?`,()=>{sb.rpc('oturum_sonlandir',{hedef:d.sid}).then(r=>{if(r.error)throw r.error;if(r.data!=='tamam')return warn('İşlem yapılamadı',GERR[r.data]||'İşlem yapılamadı.');tx(()=>log(`${d.u}: oturum sonlandırıldı (${d.ip||'adres yok'})`),false,true);oturLoad(true);toast(`${d.u} oturumu sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
-ACT.ukapat=el=>{if(!raw('users'))return deny();const u=U[+el.dataset.i];ask(`${u.u} hesabının tüm açık oturumları sonlandırılsın mı?${u===S.me?' Bu bilgisayardaki oturumunuz açık kalır.':''}`,()=>{sb.rpc('kullanici_oturum_kapat',{hedef:u.uid}).then(r=>{if(r.error)throw r.error;tx(()=>log(`${u.u}: tüm oturumları sonlandırıldı`),false,true);oturLoad(true);toast(`${u.u} hesabının oturumları sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
+ACT.osonl=el=>{if(!raw('users'))return deny();const d=el.dataset;ask(`${d.u} hesabının ${d.ip||'bilinmeyen adres'} adresinden açık oturumu sonlandırılsın mı?`,()=>{sb.rpc('oturum_sonlandir',{hedef:d.sid}).then(r=>{if(r.error)throw r.error;if(r.data!=='tamam')return warn('İşlem yapılamadı',GERR[r.data]||'İşlem yapılamadı.');denetle();tx(()=>log(`${d.u}: oturum sonlandırıldı (${d.ip||'adres yok'})`),false,true);oturLoad(true);toast(`${d.u} oturumu sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
+ACT.ukapat=el=>{if(!raw('users'))return deny();const u=U[+el.dataset.i];ask(`${u.u} hesabının tüm açık oturumları sonlandırılsın mı?${u===S.me?' Bu bilgisayardaki oturumunuz açık kalır.':''}`,()=>{sb.rpc('kullanici_oturum_kapat',{hedef:u.uid}).then(r=>{if(r.error)throw r.error;denetle();tx(()=>log(`${u.u}: tüm oturumları sonlandırıldı`),false,true);oturLoad(true);toast(`${u.u} hesabının oturumları sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
 CHG.ofl=el=>{S.ofl=el.value};CHG.oall=el=>{S.oall=el.value==='1'};
 ['oyenile','osonl','ukapat'].forEach(a=>NOUNDO.add(a));
 const GERR={ipyok:'Sunucu bağlantı adresinizi okuyamadı; bu durumda kısıt açılamaz.',ipliste:'Önce şu an bağlandığınız adresi izinli listeye ekleyin; aksi halde kendinizi de dışarıda bırakırsınız.',oturum:'Oturumunuz doğrulanamadı. Çıkış yapıp yeniden girin ve tekrar deneyin.',cihaz:'Bu tarayıcı cihaz kodu üretemedi; cihaz onayı açılamaz.',gecersiz:'Adres geçersiz. Örnek: 85.105.10.20',kilit:'Bu işlem sizi sistemin dışında bırakır; yapılmadı.'};
-const guvRun=(fn,args,logx)=>sb.rpc(fn,args).then(r=>{if(r.error)throw r.error;if(r.data!=='tamam'){warn('İşlem yapılamadı',GERR[r.data]||'İşlem yapılamadı.');return}closeModal();tx(()=>log(logx),false,true);guvLoad(true)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'));
+const guvRun=(fn,args,logx)=>sb.rpc(fn,args).then(r=>{if(r.error)throw r.error;if(r.data!=='tamam'){warn('İşlem yapılamadı',GERR[r.data]||'İşlem yapılamadı.');return}closeModal();denetle();tx(()=>log(logx),false,true);guvLoad(true)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'));
 ACT.ipadd=el=>{if(!raw('users'))return deny();const man=el.dataset.m==='man';openModal(man?'İzinli adres ekle':'Şu anki adresimi ekle',`<div class="form">${man?'<label>İnternet adresi (IP)</label><input id="ip_a" class="mono" placeholder="ör. 85.105.10.20" autocomplete="off">':`<label>Adres</label><input class="mono" value="${esc(L.guv.ip)}" disabled>`}<label>Açıklama</label><input id="ip_n" placeholder="ör. Merkez ofis" maxlength="60"></div>`,`<button class="btn ghost" data-act="close">Vazgeç</button><button class="btn" data-act="ipadds" data-m="${man?'man':'cur'}">Ekle</button>`)};
 ACT.ipadds=el=>{if(!raw('users'))return deny();const man=el.dataset.m==='man',a=man?$('#ip_a').value.trim():null,n=$('#ip_n').value.trim();if(man&&!a)return;guvRun('ip_ekle',{adres:a,aciklama:n},`Erişim kısıtı: izinli adres eklendi (${a||L.guv.ip}${n?' · '+n:''})`)};
 ACT.ipdel=el=>{if(!raw('users'))return deny();const ag=el.dataset.ag;ask(`${ag.replace(/\/(32|128)$/,'')} adresi izinli listeden silinsin mi? Kısıt açıksa bu adresten bağlananlar giremez.`,()=>{guvRun('ip_sil',{hedef:ag},`Erişim kısıtı: izinli adres silindi (${ag})`)})};
