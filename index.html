@@ -329,8 +329,8 @@ tr[data-sk]{cursor:pointer}tr.sel td{box-shadow:inset 0 2px 0 var(--red),inset 0
   .ch,.sub{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ch button{display:none}.cell{padding:3px 8px}.pl{font-size:12px}.st,.wt,.lk{font-size:9.5px}
 }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="xlsx.full.min.js"></script>
+<script src="supabase.js"></script>
 <script src="ayarlar.js"></script>
 </head>
 <body>
@@ -344,7 +344,7 @@ tr[data-sk]{cursor:pointer}tr.sel td{box-shadow:inset 0 2px 0 var(--red),inset 0
   <input type="date" id="date" max="2026-12-07" title="Gün seçin">
   <button class="hbtn hq" data-act="tour" title="Tanıtım turunu oynat" style="font-weight:700;padding-left:11px;padding-right:11px">?</button>
   <button class="hbtn" data-act="ntf" title="Bildirimler"><span class="lg">Bildirimler</span><span class="sm">Bildirim</span><b id="nb"></b></button>
-  <span id="who"></span><button class="hbtn" data-act="logout">Çıkış</button>
+  <span id="who"></span><button class="hbtn" data-act="mypw" title="Şifremi değiştir">Şifre</button><button class="hbtn" data-act="logout">Çıkış</button>
 </header>
 <div id="past" class="past" hidden></div>
 <main id="main"></main>
@@ -858,7 +858,7 @@ function rUsers(){
    <td><input type="checkbox" data-chg="umob" data-i="${i}" ${u.mobile?'checked':''}></td>
    <td>${u.extra.length?esc(u.extra.map(k=>TABS.find(t=>t[0]===k)[1]).join(', ')):'—'}</td>
    <td><button class="link" data-act="uextra" data-i="${i}">Ek yetki</button> · <button class="link" data-act="upw" data-i="${i}">Şifre sıfırla</button> · <button class="link" data-act="uhist" data-i="${i}">Geçmiş</button>${me?'':` · <button class="link" data-act="udel" data-i="${i}">Sil</button>`}</td></tr>`}).join('')}</table></div>
-  <div class="lbl">Şu an çevrimiçi · ${S.sess.length}</div>
+  ${talepHtml()}<div class="lbl">Şu an çevrimiçi · ${S.sess.length}</div>
   <div class="tbl"><table><tr><th>KULLANICI</th><th>ROL</th><th>CİHAZ</th><th>GİRİŞ SAATİ</th></tr>${S.sess.map(x=>{const u=U.find(u=>u.u===x.uid);return `<tr><td class="pl">${esc(x.uid)}${x.id===S.sid?' (siz)':''}</td><td>${esc(u?u.role:'')}</td><td>${esc(x.dev)}</td><td>${esc(x.t)}</td></tr>`}).join('')||'<tr><td colspan="4">Çevrimiçi kullanıcı yok</td></tr>'}</table></div>
   <p class="hint">Telefon ve tabletten yalnızca "Mobil izin" verilen kullanıcılar girebilir. Bir kullanıcının erişimini hemen kesmek için durumunu "Pasif" yapın; açık oturumu o anda kapanır.</p>
   <div class="lbl">Rollerin ekran yetkileri</div>
@@ -1555,7 +1555,7 @@ function removeDoc(k,a){
 const mapLog=r=>({t:stamp(new Date(r.zaman)),u:r.ad||'—',uid:r.kadi||'',role:r.rol||'',x:r.islem});
 function setUsers(rows){
   const old=new Map(U.map(u=>[u.uid,u]));U.length=0;
-  (rows||[]).forEach(r=>{const u=old.get(r.id)||{pw:''};Object.assign(u,{uid:r.id,u:r.kullanici_adi,n:r.ad,role:ROLES[r.rol]?r.rol:'RAMPA',on:!!r.aktif,mobile:!!r.mobil,extra:Array.isArray(r.ek)?r.ek:[]});U.push(u)});
+  (rows||[]).forEach(r=>{const u=old.get(r.id)||{pw:''};Object.assign(u,{uid:r.id,u:r.kullanici_adi,n:r.ad,role:ROLES[r.rol]?r.rol:'RAMPA',on:!!r.aktif,mobile:!!r.mobil,extra:Array.isArray(r.ek)?r.ek:[],mustpw:!!r.sifre_yenile});U.push(u)});
 }
 async function load(){
   const {data,error}=await sb.rpc('yukle',{kesim:addD0(realToday(),-60)});if(error)throw error;
@@ -1565,7 +1565,7 @@ async function load(){
   if(!L.ver.has('ayar'+SEP+'gun'))setToday(realToday());
   setUsers(data.kullanici);
   S.log=(data.gecmis||[]).map(mapLog);L.maxLog=Math.max(L.maxLog,...(data.gecmis||[]).map(r=>r.id),0);
-  L.empty=!COLS.length;L.lastFull=Date.now();
+  L.empty=!COLS.length;L.lastFull=Date.now();L.talep=data.talep||[];
 }
 /* ---------- yazma: sürüm denetimli, hepsi ya da hiçbiri ---------- */
 const isNet=e=>!navigator.onLine||e instanceof TypeError||/fetch|network|timeout/i.test(String(e&&e.message));
@@ -1663,6 +1663,7 @@ function subscribe(){
     .on('postgres_changes',{event:'*',schema:'public',table:'kayit'},p=>L.inbox.push(p.eventType==='DELETE'?{ev:'DELETE',o:p.old}:{ev:p.eventType,r:p.new}))
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'gecmis'},p=>L.inbox.push({t:'g',r:p.new}))
     .on('postgres_changes',{event:'*',schema:'public',table:'kullanici'},()=>refreshUsers())
+    .on('postgres_changes',{event:'*',schema:'public',table:'sifre_talebi'},()=>{L.need=true})
     .on('presence',{event:'sync'},presSync)
     .subscribe(st=>{if(st==='SUBSCRIBED'){L.live=true;L.need=true;track()}else L.live=false;setCs()});
 }
@@ -1679,11 +1680,12 @@ function pump(){
     if(Date.now()-L.lastTry>5000&&!L.busy){L.lastTry=Date.now();L.busy++;load().then(()=>{L.offline=false;L.need=false;closeModal();render();toast('Bağlantı yeniden kuruldu; ekran güncellendi.')}).catch(()=>{}).finally(()=>{L.busy--;setCs()})}
     return;
   }
+  if(S.me.mustpw&&$('#modal').hidden)pwModal(true);
   if(!safe())return;
   if(L.need){L.need=false;L.busy++;load().then(()=>{L.rr=false;rerender()}).catch(e=>{L.need=true;if(isNet(e))L.offline=true}).finally(()=>{L.busy--;setCs()});return}
   if(L.inbox.length)flush();
   if(L.rr){L.rr=false;rerender()}
-  if(Date.now()-L.lastMin>6e4){L.lastMin=Date.now();if(locks())L.rr=true;devir()}
+  if(Date.now()-L.lastMin>6e4){L.lastMin=Date.now();if(Date.now()-L.act>IDLE&&!$('#wall')){kick('Uzun süre işlem yapılmadığı için oturumunuz kapatıldı. Yeniden giriş yapın.');return}if(locks())L.rr=true;devir()}
   if(Date.now()-L.lastFull>6e5)L.need=true;
 }
 setInterval(pump,1000);
@@ -1694,7 +1696,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)L.hiddenAt=
 addEventListener('online',()=>{L.lastTry=0});
 /* ---------- gün devri: gece yarısından sonra ilk açık ekran kendiliğinden yapar ---------- */
 function devir(){
-  if(L.empty||!L.ready||!S.me)return;const rt=realToday();if(rt<=TODAY)return;
+  if(L.empty||!L.ready||!S.me||!(raw('ops.edit')||raw('ith.edit')))return;const rt=realToday();if(rt<=TODAY)return;
   tx(()=>{
     const sd=S.date,old=TODAY;S.date=old;
     const cur=ithRows(old),g=cur.filter(r=>r.p).length,c=cur.length-g,st0=cur.filter(r=>!r.p&&ist(r)==='acil').length;
@@ -1734,9 +1736,10 @@ async function enter(fresh){
   prefs(me);L.prefs=prefStr();L.dev=mob?'Mobil cihaz':'Bilgisayar';L.t0=realNow().toLocaleTimeString('tr-TR').slice(0,5);S.sid=SID;
   lerr('');$('#l_u').value='';$('#l_p').value='';
   S.date=TODAY;S.tab=(scr().find(([k])=>k===ROLES[me.role].scr[0])||scr()[0])[0];S.fun=myUnit()||'';
+  L.act=Date.now();try{localStorage.setItem('takip_son',String(L.act))}catch(x){}
   L.ready=true;L.gen++;subscribe();devir();
   tx(()=>{if(fresh)log(`Giriş yaptı (${L.dev})`);if(!L.empty)ftNotify()},false,true);
-  render();if(L.empty)setupAsk();else welcome();
+  render();if(me.mustpw)pwModal(true);else if(L.empty)setupAsk();else{welcome();if(raw('users')&&L.talep.length&&$('#modal').hidden)toast(`${L.talep.length} şifre yenileme talebi bekliyor (KULLANICILAR sayfası).`)}
 }
 login=async function(){
   if(!sb)return lerr(cfgErr);
@@ -1775,19 +1778,57 @@ ACT.wipego=()=>{
 };
 /* ---------- kullanıcı yönetimi: hesap ve şifre işlemleri Supabase panelinden yapılır ---------- */
 const PNL='Supabase panelinde <b>Authentication › Users</b>';
-ACT.uadd=()=>{if(!raw('users'))return deny();openModal('Kullanıcı ekle',`<p>Güvenlik nedeniyle yeni hesap uygulamanın içinden değil, ${PNL} sayfasından açılır:</p><ol style="line-height:1.7;padding-left:20px"><li><b>Add user › Create new user</b> düğmesine basın.</li><li>Kullanıcının e-posta adresini ve bir şifre yazın, <b>Auto Confirm User</b> kutusunu işaretli bırakın.</li><li>Bu sayfaya dönün: yeni kullanıcı listede <b>Pasif</b> olarak görünür.</li><li>Rolünü seçin, adını düzeltin ve durumunu <b>Aktif</b> yapın.</li></ol><p class="hint">Kullanıcı, siz Aktif yapana kadar hiçbir veriyi göremez.</p>`,OKB)};
-ACT.upw=el=>{if(!raw('users'))return deny();openModal('Şifre yenile – '+U[+el.dataset.i].u,`<p>Şifreler uygulamada tutulmaz. Yeni şifre vermek için ${PNL} sayfasında kullanıcının satırındaki <b>⋮</b> menüsünden şifre güncelleme seçeneğini kullanın.</p>`,OKB)};
+ACT.uadd=()=>{if(!raw('users'))return deny();openModal('Kullanıcı ekle',`<p>Güvenlik nedeniyle yeni hesap uygulamanın içinden değil, ${PNL} sayfasından açılır:</p><ol style="line-height:1.7;padding-left:20px"><li><b>Add user › Create new user</b> düğmesine basın.</li><li>Kullanıcının e-posta adresini ve geçici bir şifre yazın, <b>Auto Confirm User</b> kutusunu işaretli bırakın.</li><li>Bu sayfaya dönün: yeni kullanıcı listede <b>Pasif</b> olarak görünür.</li><li>Rolünü seçin, adını düzeltin ve durumunu <b>Aktif</b> yapın.</li></ol><p class="hint">Kullanıcı, siz Aktif yapana kadar hiçbir veriyi göremez. İlk girişinde kendi şifresini belirlemesi istenir; böylece son şifreyi yalnızca kendisi bilir.</p>`,OKB)};
 ACT.udel=el=>{if(!raw('users'))return deny();openModal('Kullanıcıyı kaldır – '+U[+el.dataset.i].u,`<p>Erişimi kesmek için kullanıcının durumunu <b>Pasif</b> yapmanız yeterlidir; açık oturumu o anda kapanır ve geçmiş kayıtları korunur.</p><p>Hesabı tamamen silmek isterseniz ${PNL} sayfasından silebilirsiniz.</p>`,OKB)};
-ACT.unew=ACT.upws=ACT.skill=()=>{};
+ACT.unew=ACT.skill=()=>{};
+/* ---------- şifre işlemleri ---------- */
+const PWMIN=10,pwOk=p=>p.length>=PWMIN&&/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(p)&&/\d/.test(p),PWRULE=`Şifre en az ${PWMIN} karakter olmalı; içinde harf ve rakam bulunmalı.`;
+const genPw=()=>{const A='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ',N='23456789',r=new Uint32Array(14);crypto.getRandomValues(r);let s='';r.forEach((x,i)=>{const c=i%4===3?N:A;s+=c[x%c.length]});return s};
+function pwModal(force){openModal(force?'Yeni şifrenizi belirleyin':'Şifremi değiştir',`${force?'<p>Hesabınıza geçici bir şifre tanımlandı. Devam etmek için yalnızca sizin bileceğiniz yeni bir şifre belirleyin.</p>':''}<div class="form"><label>Yeni şifre</label><input id="pw_1" type="password" autocomplete="new-password"><label>Yeni şifre (tekrar)</label><input id="pw_2" type="password" autocomplete="new-password"></div><p class="hint">${PWRULE}</p><div id="pw_e" class="lerr"></div>`,`${force?'<button class="btn ghost" data-act="logout">Çıkış</button>':'<button class="btn ghost" data-act="close">Vazgeç</button>'}<button class="btn" data-act="mypws">Kaydet</button>`)}
+ACT.mypw=()=>pwModal(false);
+ACT.mypws=()=>{
+  const a=$('#pw_1').value,b=$('#pw_2').value,e=$('#pw_e');if(!pwOk(a))return e.textContent=PWRULE;if(a!==b)return e.textContent='İki şifre aynı değil.';
+  e.textContent='Kaydediliyor…';
+  sb.auth.updateUser({password:a}).then(async r=>{if(r.error)throw r.error;await sb.rpc('sifre_tamam');if(S.me)S.me.mustpw=false;closeModal();tx(()=>log('Şifresini değiştirdi'),false,true);toast('Şifreniz değiştirildi.');if(L.empty)setupAsk()})
+    .catch(x=>{const e=$('#pw_e'),m=String(x&&x.message);if(e)e.textContent=/same|different/i.test(m)?'Yeni şifre eskisiyle aynı olamaz.':/weak|least|should|character/i.test(m)?'Şifre yeterince güçlü değil. '+PWRULE:'Şifre değiştirilemedi. Bağlantıyı kontrol edip yeniden deneyin.'});
+};
+ACT.forgot=()=>{if(!sb)return lerr(cfgErr);openModal('Şifremi unuttum',`<p>E-posta adresinizi yazın; talebiniz Admin kullanıcısına iletilir. Admin size geçici bir şifre verir, ilk girişte kendi şifrenizi belirlersiniz.</p><div class="form"><label>E-posta</label><input id="fg_u" value="${esc($('#l_u').value.trim())}" autocapitalize="none"></div><div id="fg_e" class="lerr"></div>`,'<button class="btn ghost" data-act="close">Vazgeç</button><button class="btn" data-act="forgots">Talep gönder</button>')};
+ACT.forgots=()=>{
+  const u=$('#fg_u').value.trim().toLowerCase();if(!u||(!u.includes('@')&&!CFG.alan))return $('#fg_e').textContent='E-posta adresinizin tamamını yazın.';
+  sb.rpc('sifre_talep',{eposta:mailOf(u)}).then(r=>{if(r.error)throw r.error;openModal('Talep alındı','<p>Bu adres sistemde kayıtlıysa talebiniz Admin kullanıcısına iletildi. Admin ile görüşüp geçici şifrenizi alın.</p>',OKB)})
+    .catch(()=>{const e=$('#fg_e');if(e)e.textContent='Talep gönderilemedi. Bağlantıyı kontrol edip yeniden deneyin.'});
+};
+function talepHtml(){
+  const l=(L.talep||[]).map(t=>({t,i:U.findIndex(u=>u.uid===t.kullanici)})).filter(x=>x.i>=0);if(!raw('users')||!l.length)return '';
+  return `<div class="lbl"><span class="red">Şifre yenileme talepleri · ${l.length}</span></div><div class="tbl"><table><tr><th>KULLANICI</th><th>AD SOYAD</th><th>TALEP ZAMANI</th><th>İŞLEM</th></tr>${l.map(({t,i})=>`<tr><td class="pl">${esc(U[i].u)}</td><td>${esc(U[i].n)}</td><td>${stamp(new Date(t.zaman)).slice(0,11)}</td><td><button class="link" data-act="upw" data-i="${i}">Geçici şifre ver</button> · <button class="link" data-act="tkapat" data-id="${t.id}">Talebi kapat</button></td></tr>`).join('')}</table></div><p class="hint">Geçici şifre vermeden önce talebin gerçekten o kişiden geldiğini kendisine sorarak doğrulayın.</p>`;
+}
+ACT.upw=el=>{
+  if(!raw('users'))return deny();const u=U[+el.dataset.i];if(u===S.me)return pwModal(false);
+  openModal('Geçici şifre ver – '+u.u,`<p>Kullanıcıya geçici bir şifre tanımlanır ve açık oturumları kapatılır. İlk girişinde kendi şifresini belirlemesi istenir.</p><div class="form"><label>Geçici şifre</label><div class="trw"><input id="tp_x" class="mono" value="${genPw()}" autocomplete="off"><button class="btn ghost" data-act="tpgen">Yeni üret</button></div></div><p class="hint">Bu şifreyi kullanıcıya yüz yüze veya telefonla iletin. Pencere kapandıktan sonra şifre bir daha gösterilmez.</p><div id="tp_e" class="lerr"></div>`,`<button class="btn ghost" data-act="close">Vazgeç</button><button class="btn" data-act="upws" data-i="${el.dataset.i}">Şifreyi tanımla</button>`);
+};
+ACT.tpgen=()=>{$('#tp_x').value=genPw()};
+ACT.upws=el=>{
+  if(!raw('users'))return deny();const u=U[+el.dataset.i],p=$('#tp_x').value.trim();if(!pwOk(p))return $('#tp_e').textContent=PWRULE;
+  $('#tp_e').textContent='Kaydediliyor…';
+  sb.rpc('sifre_ata',{hedef:u.uid,yeni:p}).then(r=>{if(r.error)throw r.error;closeModal();tx(()=>log(`${u.u}: geçici şifre tanımlandı`),false,true);L.need=true;toast(`${u.u} için geçici şifre tanımlandı.`)})
+    .catch(()=>{const e=$('#tp_e');if(e)e.textContent='Şifre tanımlanamadı. Bağlantıyı kontrol edip yeniden deneyin.'});
+};
+ACT.tkapat=el=>{if(!raw('users'))return deny();sb.rpc('talep_kapat',{tid:+el.dataset.id}).then(r=>{if(r.error)return;L.talep=L.talep.filter(t=>String(t.id)!==el.dataset.id);tx(()=>log('Şifre yenileme talebi kapatıldı'),false,true);render()})};
 ACT.uname=el=>{if(!raw('users'))return deny();const u=U[+el.dataset.i];openModal('Adı düzenle – '+u.u,`<div class="form"><label>Ad soyad</label><input id="u_n" value="${esc(u.n)}" maxlength="60"></div>`,`<button class="btn ghost" data-act="close">Vazgeç</button><button class="btn" data-act="unames" data-i="${el.dataset.i}">Kaydet</button>`)};
 ACT.unames=el=>{if(!raw('users'))return deny();const u=U[+el.dataset.i],n=$('#u_n').value.trim();if(!n)return;log(`${u.u}: ad ${u.n} → ${n}`);u.n=n;closeModal();render()};
-['uname','unames','wipe','wipego','setup'].forEach(a=>NOUNDO.add(a));
+['uname','unames','wipe','wipego','setup','mypw','mypws','forgots','tpgen','tkapat'].forEach(a=>NOUNDO.add(a));
+/* ---------- uzun süre işlem yapılmayan oturum kapanır ---------- */
+const IDLE=(+CFG.oturumSaat||12)*36e5;L.act=Date.now();L.talep=[];
+const touch=()=>{const n=Date.now();if(n-L.act>3e4){L.act=n;if(S.me)try{localStorage.setItem('takip_son',String(n))}catch(x){}}};
+['click','keydown','pointerdown'].forEach(e=>document.addEventListener(e,touch,true));
 /* ---------- açılış ---------- */
 wipe();U.length=0;S.sess=[];S.lock={};S.me=null;setToday(realToday());render();
 if(!sb)lerr(cfgErr);
 else{
   sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me&&L.ready)setTimeout(()=>kick('Oturumunuz sona erdi. Yeniden giriş yapın.'),0)});
-  sb.auth.getSession().then(r=>{if(r.data&&r.data.session){$('#l_b').disabled=true;const er=$('#l_e');er.textContent='Oturum açılıyor…';er.hidden=false;enter(false)}}).catch(()=>{});
+  sb.auth.getSession().then(async r=>{if(r.data&&r.data.session){let son=0;try{son=+localStorage.getItem('takip_son')||0}catch(x){}
+    if(son&&Date.now()-son>IDLE){try{await sb.auth.signOut()}catch(x){}lerr('Uzun süre işlem yapılmadığı için oturumunuz kapatıldı. Yeniden giriş yapın.');return}
+    $('#l_b').disabled=true;const er=$('#l_e');er.textContent='Oturum açılıyor…';er.hidden=false;enter(false)}}).catch(()=>{});
 }
 </script>
 </body>
