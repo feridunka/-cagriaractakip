@@ -2,6 +2,9 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<script>if(window.top!==window.self){document.documentElement.style.display="none";try{window.top.location=window.self.location.href}catch(e){}}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TAKİP – Çağrı Nakliyat Operasyon Sistemi</title>
 <meta name="robots" content="noindex,nofollow">
@@ -937,7 +940,7 @@ function rUsers(){
    <td><input type="checkbox" data-chg="umob" data-i="${i}" ${u.mobile?'checked':''}></td><td><input type="checkbox" data-chg="udis" data-i="${i}" ${u.out?'checked':''}></td>
    <td>${u.extra.length?esc(u.extra.map(k=>TABS.find(t=>t[0]===k)[1]).join(', ')):'—'}</td>
    <td><button class="link" data-act="uextra" data-i="${i}">Ek yetki</button> · <button class="link" data-act="upw" data-i="${i}">Şifre sıfırla</button> · <button class="link" data-act="uhist" data-i="${i}">Geçmiş</button> · <button class="link" data-act="ukapat" data-i="${i}">Oturumları kapat</button>${me?'':` · <button class="link" data-act="udel" data-i="${i}">Sil</button>`}</td></tr>`}).join('')}</table></div>
-  ${talepHtml()}${oturHtml()}<p class="hint">Telefon ve tabletten yalnızca "Mobil izin" verilen kullanıcılar girebilir. Bir kullanıcının erişimini hemen kesmek için durumunu "Pasif" yapın; açık oturumu o anda kapanır.</p>
+  ${talepHtml()}${oturHtml()}${denHtml()}<p class="hint">Telefon ve tabletten yalnızca "Mobil izin" verilen kullanıcılar girebilir. Bir kullanıcının erişimini hemen kesmek için durumunu "Pasif" yapın; açık oturumu o anda kapanır.</p>
   ${guvHtml()}<div class="lbl">Rollerin ekran yetkileri</div>
   <div class="tbl"><table><tr><th>ROL</th>${sc.map(([k,n])=>`<th>${n}</th>`).join('')}</tr>${Object.keys(ROLES).map(r=>`<tr><td><b>${r}</b></td>${sc.map(([k])=>`<td><input type="checkbox" data-chg="rscr" data-r="${r}" data-k="${k}" ${ROLES[r].scr.includes(k)?'checked':''} ${r==='ADMIN'?'disabled':''}></td>`).join('')}</tr>`).join('')}</table></div>
   <div class="lbl">Hazır neden listeleri</div>
@@ -1086,7 +1089,7 @@ ACT.nextday=()=>{
   });
 };
 /* ---------- GÖRSELDEN TABLO OKUMA ---------- */
-const TJS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const OCRP=new URL('ocr/',location.href).href,TJS=OCRP+'tesseract.min.js';
 const loadJs=u=>new Promise((ok,no)=>{if(window.Tesseract)return ok();const e=document.createElement('script');e.src=u;e.onload=()=>ok();e.onerror=()=>no(new Error('load'));document.head.appendChild(e)});
 function fixC(c){const L={'0':'O','1':'I','5':'S','8':'B','2':'Z','6':'G'},N={O:'0',Q:'0',D:'0',I:'1',L:'1',S:'5',B:'8',Z:'2',G:'6'};return c.slice(0,4).replace(/[0-9]/g,x=>L[x]||x)+c.slice(4).replace(/[A-Z]/g,x=>N[x]||x)}
 function parseOcr(text){
@@ -1115,13 +1118,13 @@ function parseOcr(text){
 }
 async function importImage(f){
   if(!f||!canIth())return;
-  openModal('Görsel okunuyor','<p id="oc_s">Okuma bileşeni yükleniyor…</p><div class="prog"><i id="oc_p" style="width:4%"></i></div><p class="hint">Görsel yalnızca bu bilgisayarda işlenir, hiçbir yere gönderilmez. İlk kullanımda okuma bileşeni internetten indirilir; bu bir dakikayı bulabilir.</p>','<button class="btn ghost" data-act="close">Vazgeç</button>');
+  openModal('Görsel okunuyor','<p id="oc_s">Okuma bileşeni yükleniyor…</p><div class="prog"><i id="oc_p" style="width:4%"></i></div><p class="hint">Görsel yalnızca bu bilgisayarda işlenir, hiçbir yere gönderilmez. İlk kullanımda okuma bileşeni yüklenir; bu bir dakikayı bulabilir.</p>','<button class="btn ghost" data-act="close">Vazgeç</button>');
   try{
     await loadJs(TJS);
     const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('img'));i.src=URL.createObjectURL(f)});
     const sc=Math.min(3,Math.max(1,2400/img.width)),cv=document.createElement('canvas');cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);
     const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(img,0,0,cv.width,cv.height);
-    const w=await Tesseract.createWorker('eng',1,{logger:m=>{const t=$('#oc_s'),b=$('#oc_p');if(!t)return;if(m.status==='recognizing text'){t.textContent='Görsel okunuyor…';b.style.width=Math.max(4,Math.round(m.progress*100))+'%'}else t.textContent='Okuma bileşeni hazırlanıyor…'}});
+    const w=await Tesseract.createWorker('eng',1,{workerPath:OCRP+'worker.min.js',corePath:OCRP,langPath:OCRP,logger:m=>{const t=$('#oc_s'),b=$('#oc_p');if(!t)return;if(m.status==='recognizing text'){t.textContent='Görsel okunuyor…';b.style.width=Math.max(4,Math.round(m.progress*100))+'%'}else t.textContent='Okuma bileşeni hazırlanıyor…'}});
     await w.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1'});
     let r=await w.recognize(cv);
     if(!parseOcr(r.data.text).length){await w.setParameters({tessedit_pageseg_mode:'11'});r=await w.recognize(cv)}
@@ -1750,18 +1753,26 @@ function presSync(){
 }
 function subscribe(){
   if(L.chan)return;
-  L.chan=sb.channel('takip',{config:{presence:{key:SID}}})
+  const priv=!L.pubCh,ch=L.chan=sb.channel('takip',{config:{private:priv,presence:{key:SID}}});
+  ch
     .on('postgres_changes',{event:'*',schema:'public',table:'kayit'},p=>L.inbox.push(p.eventType==='DELETE'?{ev:'DELETE',o:p.old}:{ev:p.eventType,r:p.new}))
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'gecmis'},p=>L.inbox.push({t:'g',r:p.new}))
     .on('postgres_changes',{event:'*',schema:'public',table:'kullanici'},()=>refreshUsers())
     .on('postgres_changes',{event:'*',schema:'public',table:'sifre_talebi'},()=>{L.need=true})
     .on('broadcast',{event:'denetle'},()=>{L.lastAcc=0})
     .on('presence',{event:'sync'},presSync)
-    .subscribe(st=>{if(st==='SUBSCRIBED'){L.live=true;L.need=true;track()}else L.live=false;setCs()});
+    .subscribe(st=>{if(L.chan!==ch)return;
+      if(st==='SUBSCRIBED'){L.live=true;L.need=true;L.kanal=priv?'ozel':'acik';if(priv)L.privOk=true;track();if(S.tab==='users')L.rr=true}
+      else{L.live=false;
+        // Ozel kanal kurali sunucuda yoksa katilim reddedilir: herkese acik kanala gec (Admin ekraninda uyari gorunur).
+        if(priv&&!L.privOk&&(st==='CHANNEL_ERROR'||st==='TIMED_OUT')){L.pubCh=true;L.chan=null;Promise.resolve(sb.removeChannel(ch)).catch(()=>{}).then(()=>{if(S.me&&!L.chan)subscribe()})}}
+      setCs()});
 }
 async function refreshUsers(){
   if(!S.me)return;
-  const {data,error}=await sb.from('kullanici').select('*').order('olusturma');if(error||!S.me)return;
+  let {data,error}=await sb.rpc('kullanici_listesi');
+  if(error&&/kullanici_listesi|schema cache|PGRST202/i.test(String(error.message)+String(error.code)))({data,error}=await sb.from('kullanici').select('*').order('olusturma'));
+  if(error||!S.me||!Array.isArray(data))return;
   setUsers(data);const me=U.find(u=>u.uid===L.uid);
   if(!me||!me.on)return kick(me&&me.lock?ERM.kilit:'Hesabınız pasif duruma alındı. Admin ile görüşün.');
   track();L.rr=true;
@@ -1997,6 +2008,7 @@ function guvHtml(){
   return `<div class="lbl">Erişim kısıtı</div><div class="card">
   <p style="margin:0 0 6px">Şu an bağlandığınız internet adresi (IP): <b class="mono">${esc(g.ip||'okunamadı')}</b></p>
   <p class="hint" style="margin-top:0">${g.ip?'Bu adres, internet sağlayıcınızın ofisinize verdiği sabit IP ile aynı olmalıdır. Farklıysa kısıtı açmayın.':'Sunucu bağlantı adresinizi okuyamadı; ofis kısıtı bu durumda açılamaz.'}${g.kaynak==='x-forwarded-for'?' <b class="red">Uyarı: adres daha az güvenilir bir kaynaktan okunuyor.</b>':''}</p>
+  <p style="margin:0 0 6px">Canlı bağlantı kanalı: ${L.kanal==='ozel'?'<b style="color:#1e7d34">özel</b> <span class="meta">(yalnızca giriş yapmış kullanıcılar katılabilir)</span>':L.kanal==='acik'?'<b class="red">herkese açık</b> <span class="meta">(özel kanal kurulamadı; kurulum.sql dosyasının son sürümünü çalıştırın)</span>':'<span class="meta">bağlanıyor…</span>'}</p>
   <h3 style="margin-top:14px">Ofis adresi kısıtı${on(g.ip_kisiti)}</h3><p class="meta">Açıkken yalnızca listedeki internet adreslerinden giriş yapılır; evden ve mobil internetten giriş reddedilir.</p>
   <table><tr><th>İZİNLİ ADRES</th><th>AÇIKLAMA</th><th></th></tr>${g.ipler.map(i=>`<tr><td class="mono">${esc(i.ag.replace(/\/(32|128)$/,''))}</td><td>${esc(i.aciklama||'')}</td><td><button class="link" data-act="ipdel" data-ag="${esc(i.ag)}">Sil</button></td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--mute)">Liste boş</td></tr>'}</table>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${g.ip?'<button class="btn ghost" data-act="ipadd" data-m="cur">Şu anki adresimi ekle</button>':''}<button class="btn ghost" data-act="ipadd" data-m="man">Başka adres ekle</button><button class="btn${g.ip_kisiti?' red':''}" data-act="kisit" data-t="ip" data-v="${g.ip_kisiti?0:1}">${g.ip_kisiti?'Ofis kısıtını kapat':'Ofis kısıtını aç'}</button></div>
@@ -2026,6 +2038,25 @@ function oturHtml(){
     return `<tr><td><span class="pl">${esc(u.u)}</span>${o.bu?'<span class="tag">siz</span>':''}</td><td class="mono">${esc(o.ip||'—')}</td><td><span class="mono">${esc(o.cihaz||'')}</span>${o.cihaz_ad?`<small>${esc(o.cihaz_ad)}</small>`:''}</td><td>${esc(o.tur||'')}</td><td>${dt(o.baslangic)}</td><td>${dt(o.son)}</td><td>${o.durum==='acik'?(o.canli?'<span class="pill" style="--c:#3f9b46">Çevrimiçi</span>':'<span class="pill" style="--c:#c9cdd3">Açık · beklemede</span>'):`<span class="${red?'red':''}" style="${red?'font-weight:600':'color:var(--mute)'}">${ODUR[o.durum]||esc(o.durum)}</span>`}</td><td>${o.durum==='acik'&&!o.bu?`<button class="link" data-act="osonl" data-sid="${esc(o.oturum)}" data-u="${esc(u.u)}" data-ip="${esc(o.ip||'')}">Sonlandır</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" style="color:var(--mute)">Kayıt yok</td></tr>'}</table></div>
   <p class="hint">Her giriş, bağlanılan internet adresi ve cihazıyla birlikte kaydedilir ve 180 gün saklanır. Sonlandırılan oturum birkaç saniye içinde kapanır. Kişi şifreyi biliyorsa yeniden giriş yapabilir; tamamen engellemek için "Şifre sıfırla" ile şifreyi değiştirin veya hesabı Pasif yapın. Yanlış şifre denemeleri burada görünmez; onlar Supabase panelindeki Authentication kayıtlarında tutulur.</p>`;
 }
+/* ---------- sunucu denetim kaydı (yalnızca Admin) ---------- */
+const DKN={arac:'Araç',dorse:'Dorse',sofor:'Şoför',sutun:'Sütun',referans:'Boş referansı',ithalat:'İthalat',disdepo:'Dış depo',piyasa:'Piyasa',ariza:'Arıza',arsiv:'Arşiv',not:'Not',bildirim:'Bildirim',gun:'Gün sonu',yukleme:'Yükleme',atp:'Aktarma-transit',roller:'Rol yetkisi',ayar:'Ayar','#kullanici':'Kullanıcı hesabı','#guvenlik':'Erişim kısıtı','#izinli_ip':'İzinli adres'},DOP={INSERT:'Ekleme',UPDATE:'Değişiklik',DELETE:'Silme'};
+function denLoad(force){
+  if(!sb||!raw('users')||(!force&&Date.now()-(L.denAt||0)<30000))return;L.denAt=Date.now();
+  sb.rpc('denetim_listesi',{kim:S.dfl||null,ara:S.dara||null,adet:200}).then(r=>{if(r.error||!Array.isArray(r.data)){if(!L.den){L.den=[];L.denYok=true;L.rr=true}return}L.denYok=false;if(JSON.stringify(r.data)!==JSON.stringify(L.den||null)){L.den=r.data;L.rr=true}});
+}
+function denHtml(){
+  if(!raw('users'))return '';denLoad();const all=L.den;
+  if(!all)return '<div class="lbl">Sunucu denetim kaydı</div><div class="card"><p class="hint" style="margin:0">Yükleniyor…</p></div>';
+  if(L.denYok)return '<div class="lbl">Sunucu denetim kaydı</div><div class="card"><p class="hint" style="margin:0">Denetim kaydı henüz kurulmamış. kurulum.sql dosyasının son sürümünü çalıştırın.</p></div>';
+  return `<div class="lbl">Sunucu denetim kaydı · son ${all.length} işlem</div>
+  <div class="ph" style="margin-bottom:8px"><select data-chg="dfl"><option value="">Tüm kullanıcılar</option>${U.map(u=>`<option value="${esc(u.uid)}"${S.dfl===u.uid?' selected':''}>${esc(u.u)}</option>`).join('')}</select><input data-chg="dara" value="${esc(S.dara||'')}" placeholder="Plaka, konteyner no…" style="max-width:220px"><span class="sp"></span><button class="btn ghost" data-act="dyenile">Yenile</button></div>
+  <div class="tbl"><table><tr><th>ZAMAN</th><th>KULLANICI</th><th>IP ADRESİ</th><th>İŞLEM</th><th>VERİ GRUBU</th><th>KAYIT</th><th></th></tr>${all.slice(0,200).map((d,i)=>`<tr><td>${stamp(new Date(d.zaman))}</td><td><span class="pl">${esc(d.kadi||'(sunucu)')}</span>${d.rol?`<small>${esc(d.rol)}</small>`:''}</td><td class="mono">${esc(d.ip||'—')}</td><td>${DOP[d.islem]||esc(d.islem)}</td><td>${esc(DKN[d.koleksiyon]||d.koleksiyon)}</td><td class="mono">${esc(String(d.anahtar).slice(0,40))}</td><td><button class="link" data-act="ddet" data-i="${i}">Ayrıntı</button></td></tr>`).join('')||'<tr><td colspan="7" style="color:var(--mute)">Kayıt yok</td></tr>'}</table></div>
+  <p class="hint">Bu kaydı sunucu kendisi tutar: verideki her ekleme, değişiklik ve silme; kullanıcı, internet adresi ve o andaki içerikle birlikte yazılır. Hiçbir kullanıcı (Admin dahil) uygulama üzerinden bu kaydı değiştiremez veya silemez. Kayıtlar 400 gün saklanır.</p>`;
+}
+ACT.dyenile=()=>{denLoad(true)};
+ACT.ddet=el=>{if(!raw('users'))return deny();const d=(L.den||[])[+el.dataset.i];if(!d)return;openModal(`${DOP[d.islem]||d.islem} · ${DKN[d.koleksiyon]||d.koleksiyon} · ${String(d.anahtar).slice(0,40)}`,`<p class="meta">${stamp(new Date(d.zaman))} · ${esc(d.kadi||'(sunucu)')} · ${esc(d.ip||'adres yok')}</p><pre style="white-space:pre-wrap;word-break:break-word;max-height:50vh;overflow:auto;font-size:12px;background:#f4f5f7;padding:10px;border-radius:8px">${esc(JSON.stringify(d.veri,null,2))}</pre><p class="hint">${d.islem==='DELETE'?'Silinmeden önceki içerik.':'İşlemden sonraki içerik.'}</p>`,'<button class="btn" data-act="close">Kapat</button>')};
+CHG.dfl=el=>{S.dfl=el.value;denLoad(true)};CHG.dara=el=>{S.dara=el.value.trim();denLoad(true)};
+['dyenile','ddet'].forEach(a=>NOUNDO.add(a));
 ACT.oyenile=()=>{oturLoad(true);guvLoad(true)};
 ACT.osonl=el=>{if(!raw('users'))return deny();const d=el.dataset;ask(`${d.u} hesabının ${d.ip||'bilinmeyen adres'} adresinden açık oturumu sonlandırılsın mı?`,()=>{sb.rpc('oturum_sonlandir',{hedef:d.sid}).then(r=>{if(r.error)throw r.error;if(r.data!=='tamam')return warn('İşlem yapılamadı',GERR[r.data]||'İşlem yapılamadı.');denetle();tx(()=>log(`${d.u}: oturum sonlandırıldı (${d.ip||'adres yok'})`),false,true);oturLoad(true);toast(`${d.u} oturumu sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
 ACT.ukapat=el=>{if(!raw('users'))return deny();const u=U[+el.dataset.i];ask(`${u.u} hesabının tüm açık oturumları sonlandırılsın mı?${u===S.me?' Bu bilgisayardaki oturumunuz açık kalır.':''}`,()=>{sb.rpc('kullanici_oturum_kapat',{hedef:u.uid}).then(r=>{if(r.error)throw r.error;denetle();tx(()=>log(`${u.u}: tüm oturumları sonlandırıldı`),false,true);oturLoad(true);toast(`${u.u} hesabının oturumları sonlandırıldı.`)}).catch(()=>toast('İşlem yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.'))})};
