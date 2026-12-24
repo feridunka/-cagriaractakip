@@ -2003,21 +2003,23 @@ function guvLoad(force){
 }
 function guvHtml(){
   if(!raw('users'))return '';guvLoad();const g=L.guv;
-  if(!g)return '<div class="lbl">Erişim kısıtı</div><div class="card"><p class="hint" style="margin:0">Yükleniyor…</p></div>';
-  const on=b=>b?'<span class="tag" style="margin:0 0 0 8px">AÇIK</span>':'<span style="color:var(--mute);margin-left:8px;font-size:12px">kapalı</span>',pend=g.cihazlar.filter(c=>!c.onay).length;
-  return `<div class="lbl">Erişim kısıtı</div><div class="card">
-  <p style="margin:0 0 6px">Şu an bağlandığınız internet adresi (IP): <b class="mono">${esc(g.ip||'okunamadı')}</b></p>
-  <p class="hint" style="margin-top:0">${g.ip?'Bu adres, internet sağlayıcınızın ofisinize verdiği sabit IP ile aynı olmalıdır. Farklıysa kısıtı açmayın.':'Sunucu bağlantı adresinizi okuyamadı; ofis kısıtı bu durumda açılamaz.'}${g.kaynak==='x-forwarded-for'?' <b class="red">Uyarı: adres daha az güvenilir bir kaynaktan okunuyor.</b>':''}</p>
-  <p style="margin:0 0 6px">Canlı bağlantı kanalı: ${L.kanal==='ozel'?'<b style="color:#1e7d34">özel</b> <span class="meta">(yalnızca giriş yapmış kullanıcılar katılabilir)</span>':L.kanal==='acik'?'<b class="red">herkese açık</b> <span class="meta">(özel kanal kurulamadı; kurulum.sql dosyasının son sürümünü çalıştırın)</span>':'<span class="meta">bağlanıyor…</span>'}</p>
-  <h3 style="margin-top:14px">Ofis adresi kısıtı${on(g.ip_kisiti)}</h3><p class="meta">Açıkken yalnızca listedeki internet adreslerinden giriş yapılır; evden ve mobil internetten giriş reddedilir.</p>
+  if(!g)return '<div class="card"><p class="hint" style="margin:0">Yükleniyor…</p></div>';
+  const pend=g.cihazlar.filter(c=>!c.onay).length;
+  const hd=(t,on,btn,ex)=>`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0">${t}</h3>${on?'<span class="pill" style="--c:#3f9b46">AÇIK</span>':'<span class="pill" style="--c:#c9cdd3">Kapalı</span>'}${ex||''}<span class="sp" style="flex:1"></span>${btn}</div>`;
+  return `<div class="card" style="margin-bottom:12px">
+  <p style="margin:0 0 4px">Şu an bağlandığınız internet adresi (IP): <b class="mono">${esc(g.ip||'okunamadı')}</b></p>
+  <p class="hint" style="margin:0 0 8px">${g.ip?'Bu adres, internet sağlayıcınızın ofisinize verdiği sabit IP ile aynı olmalıdır. Farklıysa ofis kısıtını açmayın.':'Sunucu bağlantı adresinizi okuyamadı; ofis kısıtı bu durumda açılamaz.'}${g.kaynak==='x-forwarded-for'?' <b class="red">Uyarı: adres daha az güvenilir bir kaynaktan okunuyor.</b>':''}</p>
+  <p style="margin:0">Canlı bağlantı kanalı: ${L.kanal==='ozel'?'<b style="color:#1e7d34">özel</b> <span class="meta">(yalnızca giriş yapmış kullanıcılar katılabilir)</span>':L.kanal==='acik'?'<b class="red">herkese açık</b> <span class="meta">(özel kanal kurulamadı; kurulum.sql dosyasının son sürümünü çalıştırın)</span>':'<span class="meta">bağlanıyor…</span>'}</p></div>
+  <div class="card" style="margin-bottom:12px">${hd('1 · Ofis adresi kısıtı',g.ip_kisiti,`<button class="btn${g.ip_kisiti?' red':''}" data-act="kisit" data-t="ip" data-v="${g.ip_kisiti?0:1}">${g.ip_kisiti?'Ofis kısıtını kapat':'Ofis kısıtını aç'}</button>`)}
+  <p class="meta" style="margin:0 0 8px">Açıkken yalnızca listedeki internet adreslerinden giriş yapılır; evden ve mobil internetten giriş reddedilir.</p>
   <table><tr><th>İZİNLİ ADRES</th><th>AÇIKLAMA</th><th></th></tr>${g.ipler.map(i=>`<tr><td class="mono">${esc(i.ag.replace(/\/(32|128)$/,''))}</td><td>${esc(i.aciklama||'')}</td><td><button class="link" data-act="ipdel" data-ag="${esc(i.ag)}">Sil</button></td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--mute)">Liste boş</td></tr>'}</table>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${g.ip?'<button class="btn ghost" data-act="ipadd" data-m="cur">Şu anki adresimi ekle</button>':''}<button class="btn ghost" data-act="ipadd" data-m="man">Başka adres ekle</button><button class="btn${g.ip_kisiti?' red':''}" data-act="kisit" data-t="ip" data-v="${g.ip_kisiti?0:1}">${g.ip_kisiti?'Ofis kısıtını kapat':'Ofis kısıtını aç'}</button></div>
-  <h3 style="margin-top:22px">Cihaz onayı${on(g.cihaz_kisiti)}${pend?`<span class="tag">${pend} onay bekliyor</span>`:''}</h3><p class="meta">Açıkken yalnızca onayladığınız bilgisayar ve telefonlardan giriş yapılır. Yeni bir cihazdan giriş denenince burada "onay bekliyor" olarak görünür.</p>
-  <table><tr><th>CİHAZ KODU</th><th>AD</th><th>İLK DENEYEN</th><th>ADRES</th><th>TARİH</th><th>DURUM</th><th></th></tr>${g.cihazlar.map(c=>`<tr><td class="mono">${esc(c.kisa)}${c.bu?'<span class="tag">bu cihaz</span>':''}</td><td>${esc(c.ad||'')}</td><td>${esc(c.kim||'')}</td><td class="mono">${esc(c.ip||'')}</td><td>${stamp(new Date(c.zaman)).slice(0,11)}</td><td>${c.onay?'Onaylı':'<b class="red">Onay bekliyor</b>'}</td><td>${c.onay?'':`<button class="link" data-act="cok" data-no="${c.no}" data-k="${esc(c.kisa)}">Onayla</button> · `}<button class="link" data-act="cdel" data-no="${c.no}" data-k="${esc(c.kisa)}">${c.onay?'Onayı kaldır':'Reddet'}</button></td></tr>`).join('')||'<tr><td colspan="7" style="color:var(--mute)">Kayıtlı cihaz yok</td></tr>'}</table>
-  <div style="margin-top:8px"><button class="btn${g.cihaz_kisiti?' red':''}" data-act="kisit" data-t="cihaz" data-v="${g.cihaz_kisiti?0:1}">${g.cihaz_kisiti?'Cihaz onayını kapat':'Cihaz onayını aç'}</button></div>
-  <h3 style="margin-top:22px">Tek adres kuralı${on(g.tek_adres)}</h3><p class="meta">Açıkken bir hesap aynı anda yalnızca tek bir internet adresinden kullanılabilir. Aynı adresten (aynı ofisten) birden fazla kişi aynı hesapla çalışabilir. Hesap açıkken farklı bir adresten giriş denenirse giriş reddedilir, hesabın tüm oturumları kapatılır ve hesap kilitlenir; kullanıcı listesinden yeniden Aktif yapana kadar kimse o hesapla giremez. ADMIN hesapları ve "Ofis dışı giriş" izni olan hesaplar bu kuraldan muaftır.</p>
-  <div style="margin-top:8px"><button class="btn${g.tek_adres?' red':''}" data-act="tekadr" data-v="${g.tek_adres?0:1}">${g.tek_adres?'Tek adres kuralını kapat':'Tek adres kuralını aç'}</button></div>
-  <p class="hint">Kullanıcı listesindeki "Ofis dışı giriş" kutusu işaretli hesaplar adres kısıtından muaftır. Tarayıcı verileri silinirse cihaz yeniden onay ister. Ofis adresiniz değişir ve kimse giremezse, Supabase panelindeki SQL Editor'da kurulum dosyasının sonundaki acil durum satırını çalıştırın.</p></div>`;
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${g.ip?'<button class="btn ghost" data-act="ipadd" data-m="cur">Şu anki adresimi ekle</button>':''}<button class="btn ghost" data-act="ipadd" data-m="man">Başka adres ekle</button></div></div>
+  <div class="card" style="margin-bottom:12px">${hd('2 · Cihaz onayı',g.cihaz_kisiti,`<button class="btn${g.cihaz_kisiti?' red':''}" data-act="kisit" data-t="cihaz" data-v="${g.cihaz_kisiti?0:1}">${g.cihaz_kisiti?'Cihaz onayını kapat':'Cihaz onayını aç'}</button>`,pend?`<span class="tag">${pend} onay bekliyor</span>`:'')}
+  <p class="meta" style="margin:0 0 8px">Açıkken yalnızca onayladığınız bilgisayar ve telefonlardan giriş yapılır. Yeni bir cihazdan giriş denenince burada "onay bekliyor" olarak görünür.</p>
+  <table><tr><th>CİHAZ KODU</th><th>AD</th><th>İLK DENEYEN</th><th>ADRES</th><th>TARİH</th><th>DURUM</th><th></th></tr>${g.cihazlar.map(c=>`<tr><td class="mono">${esc(c.kisa)}${c.bu?'<span class="tag">bu cihaz</span>':''}</td><td>${esc(c.ad||'')}</td><td>${esc(c.kim||'')}</td><td class="mono">${esc(c.ip||'')}</td><td>${stamp(new Date(c.zaman)).slice(0,11)}</td><td>${c.onay?'Onaylı':'<b class="red">Onay bekliyor</b>'}</td><td>${c.onay?'':`<button class="link" data-act="cok" data-no="${c.no}" data-k="${esc(c.kisa)}">Onayla</button> · `}<button class="link" data-act="cdel" data-no="${c.no}" data-k="${esc(c.kisa)}">${c.onay?'Onayı kaldır':'Reddet'}</button></td></tr>`).join('')||'<tr><td colspan="7" style="color:var(--mute)">Kayıtlı cihaz yok</td></tr>'}</table></div>
+  <div class="card">${hd('3 · Tek adres kuralı',g.tek_adres,`<button class="btn${g.tek_adres?' red':''}" data-act="tekadr" data-v="${g.tek_adres?0:1}">${g.tek_adres?'Tek adres kuralını kapat':'Tek adres kuralını aç'}</button>`)}
+  <p class="meta" style="margin:0">Açıkken bir hesap aynı anda yalnızca tek bir internet adresinden kullanılabilir; aynı ofisten birden fazla kişi aynı hesapla çalışabilir. Hesap açıkken farklı bir adresten giriş denenirse giriş reddedilir, hesabın tüm oturumları kapatılır ve hesap kilitlenir. Kilidi, Kullanıcılar sekmesinde hesabı yeniden Aktif yaparak açarsınız. ADMIN hesapları ve "Ofis dışından giriş" izni olan hesaplar muaftır.</p></div>
+  <p class="hint">"Ofis dışından giriş" izni olan hesaplar adres kısıtından muaftır. Tarayıcı verileri silinirse cihaz yeniden onay ister. Ofis adresiniz değişir ve kimse giremezse, Supabase panelindeki SQL Editor'da kurulum dosyasının sonundaki acil durum satırını çalıştırın.</p>`;
 }
 /* ---------- giriş kayıtları ve oturum sonlandırma (yalnızca Admin) ---------- */
 function oturLoad(force){
@@ -2027,7 +2029,7 @@ function oturLoad(force){
 const ODUR={acik:'Açık',cikis:'Çıkış yaptı',sonlandi:'Sonlandırıldı',red_ofis:'Reddedildi · ofis dışı',red_cihaz:'Reddedildi · onaysız cihaz',red_ip:'Reddedildi · farklı adres (hesap kilitlendi)'};
 function oturHtml(){
   if(!raw('users'))return '';oturLoad();const all=L.otur;
-  if(!all)return '<div class="lbl">Oturumlar ve giriş kayıtları</div><div class="card"><p class="hint" style="margin:0">Yükleniyor…</p></div>';
+  if(!all)return '<div class="card"><p class="hint" style="margin:0">Yükleniyor…</p></div>';
   const un=id=>{const u=U.find(u=>u.uid===id);return u?u:{u:'(silinmiş)',n:''}},dt=x=>stamp(new Date(x)).slice(0,11);
   const open=all.filter(o=>o.durum==='acik'),multi=U.map(u=>({u,ips:[...new Set(open.filter(o=>o.kullanici===u.uid&&o.canli).map(o=>o.ip))]})).filter(x=>x.ips.length>1);
   const rs=all.filter(o=>(!S.ofl||o.kullanici===S.ofl)&&(S.oall||o.durum==='acik'||o.durum.startsWith('red'))).slice(0,80);
@@ -2227,6 +2229,38 @@ CHG.mdate=el=>{S.date=el.value&&el.value<=TODAY?el.value:TODAY};
 const _tourA=ACT.tour;ACT.tour=el=>{S.mm=false;_tourA(el)};
 ['mmenu','oseg','oband','mifl','mband','vfull','mpick','idet','mddf'].forEach(a=>NOUNDO.add(a));
 mnavPaint();
+
+/* ---------- KULLANICILAR sayfası: sekmeli, sade düzen ---------- */
+const UT=[['k','Kullanıcılar'],['g','Güvenlik'],['o','Oturumlar'],['d','Denetim kaydı'],['a','Ayarlar']];
+ACT.utab=el=>{S.ut=el.dataset.t;if(S.ut==='o')oturLoad(true);if(S.ut==='d')denLoad(true);if(S.ut==='g')guvLoad(true);render()};NOUNDO.add('utab');
+ACT.umenu=el=>{
+  if(!raw('users'))return deny();const i=+el.dataset.i,u=U[i];if(!u)return;const me=u===S.me;
+  const b=(a,t,d)=>`<button class="pk" data-act="${a}" data-i="${i}"><b>${t}</b><span>${d}</span></button>`;
+  openModal(u.u+' · '+u.n,`<div class="pkl">${b('upw',me?'Şifremi değiştir':'Geçici şifre ver',me?'Kendi şifrenizi değiştirin.':'Yeni geçici şifre tanımlanır, açık oturumları kapanır; ilk girişte kendi şifresini belirler.')}${b('ukapat','Oturumlarını kapat','Bu hesabın açık tüm oturumları hemen sonlandırılır.')}${b('uextra','Ek ekran izni',u.extra.length?'Şu an: '+esc(u.extra.map(k=>TABS.find(t=>t[0]===k)[1]).join(', ')):'Rolünün dışında bir ekranı yalnızca görüntüleme izni verin.')}${b('uhist','İşlem geçmişi','Bu kullanıcının yaptığı işlemleri gösterir.')}${me?'':b('udel','Hesabı kaldır','Erişimi kesmek veya hesabı silmek için.')}</div>`,'<button class="btn ghost" data-act="close">Kapat</button>');
+};NOUNDO.add('umenu');
+rUsers=function(){
+  const t=S.ut||'k',all=t==='all',sc=TABS.filter(([k])=>k!=='users');guvLoad();
+  const nT=(L.talep||[]).length,nK=U.filter(u=>!u.on&&u.lock).length,nC=L.guv?L.guv.cihazlar.filter(c=>!c.onay).length:0,cnt={k:nT+nK,g:nC};
+  const bar=`<div style="overflow-x:auto;margin-bottom:14px"><div class="seg" style="white-space:nowrap">${UT.map(([k,n])=>`<button data-act="utab" data-t="${k}" class="${t===k?'on':''}">${n}${cnt[k]?` <span style="display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;font-size:11px;line-height:18px;background:${t===k?'#fff':'var(--red)'};color:${t===k?'var(--red)':'#fff'}">${cnt[k]}</span>`:''}</button>`).join('')}</div></div>`;
+  const warn2=[nT?`<button class="link" data-act="utab" data-t="k">${nT} şifre talebi bekliyor</button>`:'',nK?`<button class="link" data-act="utab" data-t="k">${nK} hesap kilitli</button>`:'',nC?`<button class="link" data-act="utab" data-t="g">${nC} cihaz onay bekliyor</button>`:''].filter(Boolean);
+  const dikkat=warn2.length?`<div class="lkb" style="margin-bottom:12px"><b>Bekleyen işler:</b> ${warn2.join(' · ')}</div>`:'';
+  const kul=()=>`${talepHtml()}<div class="ph" style="margin-bottom:8px"><span class="sum">${U.length} hesap · ${U.filter(u=>u.on).length} aktif</span><span class="sp"></span><button class="btn" data-act="uadd">Kullanıcı ekle</button></div>
+  <div class="tbl"><table><tr><th>KULLANICI</th><th>ROL</th><th>DURUM</th><th>TELEFONDAN GİRİŞ</th><th>OFİS DIŞINDAN GİRİŞ</th><th></th></tr>${U.map((u,i)=>{const me=u===S.me;
+   return `<tr><td><span class="pl">${esc(u.u)}</span>${me?'<span class="tag">siz</span>':''}<small>${esc(u.n)} <button class="edt" data-act="uname" data-i="${i}" title="Adı düzenle">✎</button></small></td>
+   <td><select data-chg="urole" data-i="${i}" ${me?'disabled':''}>${opts(Object.keys(ROLES),u.role)}</select>${u.extra.length?`<small>+ ${esc(u.extra.map(k=>TABS.find(t=>t[0]===k)[1]).join(', '))}</small>`:''}</td>
+   <td><select data-chg="uon" data-i="${i}" ${me?'disabled':''}><option value="1">Aktif</option><option value="0"${u.on?'':' selected'}>Pasif</option></select>${!u.on&&u.lock?`<small class="red" style="display:block;max-width:260px;white-space:normal"><b>Otomatik kilitlendi</b> · ${esc(u.lock)}</small>`:''}</td>
+   <td><input type="checkbox" data-chg="umob" data-i="${i}" ${u.mobile?'checked':''}></td><td><input type="checkbox" data-chg="udis" data-i="${i}" ${u.out?'checked':''}></td>
+   <td><button class="btn ghost" data-act="umenu" data-i="${i}">İşlemler</button></td></tr>`}).join('')}</table></div>
+  <p class="hint">Yeni hesap Pasif gelir; rolünü seçip Aktif yapana kadar hiçbir şey göremez. Erişimi hemen kesmek için durumu Pasif yapın. Şifre, oturum ve ek izin işlemleri "İşlemler" düğmesindedir.</p>`;
+  const ayar=()=>`<div class="lbl" style="margin-top:0">Rollerin ekran yetkileri</div>
+  <div class="tbl"><table><tr><th>ROL</th>${sc.map(([k,n])=>`<th>${n}</th>`).join('')}</tr>${Object.keys(ROLES).map(r=>`<tr><td><b>${r}</b></td>${sc.map(([k])=>`<td><input type="checkbox" data-chg="rscr" data-r="${r}" data-k="${k}" ${ROLES[r].scr.includes(k)?'checked':''} ${r==='ADMIN'?'disabled':''}></td>`).join('')}</tr>`).join('')}</table></div>
+  <p class="hint">Kutuyu işaretleyerek bir role ekran açabilir veya kapatabilirsiniz.</p>
+  <div class="lbl">Hazır neden listeleri</div>
+  <div class="card"><div class="form" style="grid-template-columns:200px 1fr"><label>Arıza ve bakım nedenleri</label><input id="rs_a" value="${esc(S.reasons.a.join('; '))}"><label>Bekleme ve boşta kalma nedenleri</label><input id="rs_b" value="${esc(S.reasons.b.join('; '))}"></div><p class="hint">Noktalı virgülle ayırın. Bu listeler araç açıklaması ve arıza kaydında seçenek olarak çıkar.</p><button class="btn" data-act="rsave">Listeleri kaydet</button></div>
+  <div class="lbl">Tüm verileri silme</div><div class="card"><p class="hint" style="margin-top:0">Deneme bittiğinde örnek verileri ve geçmiş kayıtlarını silip gerçek verilerle temiz başlayabilirsiniz. Kullanıcı hesapları silinmez. Bu işlem geri alınamaz.</p><button class="btn red" data-act="wipe">Tüm verileri sil</button></div>`;
+  const body=all?kul()+guvHtml()+oturHtml()+denHtml()+ayar():t==='g'?guvHtml():t==='o'?oturHtml():t==='d'?denHtml():t==='a'?ayar():kul();
+  return bar+(t==='k'&&!all?'':dikkat)+body;
+};
 </script>
 </body>
 </html>
