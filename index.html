@@ -451,7 +451,7 @@ S.sess=[['yonetim','08:05'],['rampayon','08:12'],['garaj','08:31']].map(([uid,t]
 const DEV={office:'Ofis bilgisayarı',outside:'Ofis dışı bilgisayar',mobile:'Mobil cihaz'};
 const device=()=>{const d=$('#l_d').value;return d==='auto'?(/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?'mobile':'office'):d};
 const DEPT=['ops','rampa','garaj'];
-const TABS=[['ozet','ÖZET'],['takip','TAKİP'],['rampa','RAMPA'],['garaj','GARAJ'],['bos','BOŞLAR'],['ith','İTHALAT-AKTARMA'],['dd','DIŞ DEPO'],['piy','AKTARMA-TRANSİT-PİYASA'],['fleet','ÇEKİCİ - DORSE - ŞOFÖR'],['log','GEÇMİŞ'],['users','KULLANICILAR']];
+const TABS=[['ozet','ÖZET'],['takip','TAKİP'],['rampa','RAMPA'],['garaj','GARAJ'],['bos','BOŞLAR'],['ith','İTHALAT-AKTARMA'],['dd','DIŞ DEPO'],['piy','AKTARMA-TRANSİT-PİYASA'],['fleet','ÇEKİCİ - DORSE - ŞOFÖR'],['users','KULLANICILAR']];
 const STATUS=[{n:'ÇALIŞIYOR',c:'#1e7d34'},{n:'GARAJDA',c:'#5f6b7a'},{n:'GARAJDA ARIZALI',c:'#c5221f'},{n:'BAKIMDA',c:'#a05a00'},{n:'BOŞTA',c:'#1a66c9'},{n:'ŞOFÖR BEKLİYOR',c:'#7b2fbf'},{n:'İZİNLİ',c:'#00736a'}];
 let COLS=[
  {id:'bg',n:'B/S/H GİDİŞ',b:0,s:[]},{id:'bd',n:'B/S/H DÖNÜŞ',b:0,s:[]},{id:'al',n:'AMBARLI LİMAN',b:0,s:[]},{id:'ag',n:'ASYAPORT GİDİŞ',b:0,s:[]},
@@ -1645,7 +1645,7 @@ function removeDoc(k,a){
 const mapLog=r=>({t:stamp(new Date(r.zaman)),u:r.ad||'—',uid:r.kadi||'',role:r.rol||'',x:r.islem});
 function setUsers(rows){
   const old=new Map(U.map(u=>[u.uid,u]));U.length=0;
-  (rows||[]).forEach(r=>{const u=old.get(r.id)||{pw:''};Object.assign(u,{uid:r.id,u:r.kullanici_adi,n:r.ad,role:ROLES[r.rol]?r.rol:'RAMPA',on:!!r.aktif,mobile:!!r.mobil,extra:Array.isArray(r.ek)?r.ek:[],mustpw:!!r.sifre_yenile,out:!!r.dis_erisim,lock:r.kilit||''});U.push(u)});
+  (rows||[]).forEach(r=>{const u=old.get(r.id)||{pw:''};Object.assign(u,{uid:r.id,u:r.kullanici_adi,n:r.ad,role:ROLES[r.rol]?r.rol:'RAMPA',on:!!r.aktif,mobile:!!r.mobil,extra:(Array.isArray(r.ek)?r.ek:[]).filter(k=>TABS.some(t=>t[0]===k)),mustpw:!!r.sifre_yenile,out:!!r.dis_erisim,lock:r.kilit||''});U.push(u)});
 }
 async function load(){
   await erisim();
@@ -1729,7 +1729,7 @@ function rerender(){
 function flush(){
   const ev=L.inbox.splice(0);let ch=false;
   ev.forEach(e=>{
-    if(e.t==='g'){const r=e.r;if(!r||r.id<=L.maxLog)return;L.maxLog=r.id;if(r.oturum===SID)return;S.log.unshift(mapLog(r));if(S.tab==='log')ch=true;return}
+    if(e.t==='g'){const r=e.r;if(!r||r.id<=L.maxLog)return;L.maxLog=r.id;if(r.oturum===SID)return;S.log.unshift(mapLog(r));if(S.tab==='users'&&(S.ut==='l'||S.ut==='all'))ch=true;return}
     if(e.ev==='DELETE'){if(!e.o)return;const key=e.o.koleksiyon+SEP+e.o.anahtar;if(L.ver.has(key)){L.ver.delete(key);removeDoc(e.o.koleksiyon,e.o.anahtar);ch=true}return}
     const r=e.r;if(!r)return;const key=r.koleksiyon+SEP+r.anahtar;if((L.ver.get(key)||0)>=r.surum)return;
     L.ver.set(key,r.surum);applyDoc(r.koleksiyon,r.anahtar,r.veri);ch=true;
@@ -2005,7 +2005,7 @@ function guvHtml(){
   if(!raw('users'))return '';guvLoad();const g=L.guv;
   if(!g)return '<div class="card"><p class="hint" style="margin:0">Yükleniyor…</p></div>';
   const pend=g.cihazlar.filter(c=>!c.onay).length;
-  const hd=(t,on,btn,ex)=>`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0">${t}</h3>${on?'<span class="pill" style="--c:#3f9b46">AÇIK</span>':'<span class="pill" style="--c:#c9cdd3">Kapalı</span>'}${ex||''}<span class="sp" style="flex:1"></span>${btn}</div>`;
+  const hd=(t,on,btn,ex)=>`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0">${t}</h3>${on?'<span class="pill" style="--c:#3f9b46">AÇIK</span>':'<span class="pill" style="--c:#c9cdd3">Kapalı</span>'}${ex||''}<span style="flex:1"></span>${btn}</div>`;
   return `<div class="card" style="margin-bottom:12px">
   <p style="margin:0 0 4px">Şu an bağlandığınız internet adresi (IP): <b class="mono">${esc(g.ip||'okunamadı')}</b></p>
   <p class="hint" style="margin:0 0 8px">${g.ip?'Bu adres, internet sağlayıcınızın ofisinize verdiği sabit IP ile aynı olmalıdır. Farklıysa ofis kısıtını açmayın.':'Sunucu bağlantı adresinizi okuyamadı; ofis kısıtı bu durumda açılamaz.'}${g.kaynak==='x-forwarded-for'?' <b class="red">Uyarı: adres daha az güvenilir bir kaynaktan okunuyor.</b>':''}</p>
@@ -2231,7 +2231,7 @@ const _tourA=ACT.tour;ACT.tour=el=>{S.mm=false;_tourA(el)};
 mnavPaint();
 
 /* ---------- KULLANICILAR sayfası: sekmeli, sade düzen ---------- */
-const UT=[['k','Kullanıcılar'],['g','Güvenlik'],['o','Oturumlar'],['d','Denetim kaydı'],['a','Ayarlar']];
+const UT=[['k','Kullanıcılar'],['g','Güvenlik'],['o','Oturumlar'],['l','Geçmiş'],['d','Denetim kaydı'],['a','Ayarlar']];
 ACT.utab=el=>{S.ut=el.dataset.t;if(S.ut==='o')oturLoad(true);if(S.ut==='d')denLoad(true);if(S.ut==='g')guvLoad(true);render()};NOUNDO.add('utab');
 ACT.umenu=el=>{
   if(!raw('users'))return deny();const i=+el.dataset.i,u=U[i];if(!u)return;const me=u===S.me;
@@ -2258,7 +2258,8 @@ rUsers=function(){
   <div class="lbl">Hazır neden listeleri</div>
   <div class="card"><div class="form" style="grid-template-columns:200px 1fr"><label>Arıza ve bakım nedenleri</label><input id="rs_a" value="${esc(S.reasons.a.join('; '))}"><label>Bekleme ve boşta kalma nedenleri</label><input id="rs_b" value="${esc(S.reasons.b.join('; '))}"></div><p class="hint">Noktalı virgülle ayırın. Bu listeler araç açıklaması ve arıza kaydında seçenek olarak çıkar.</p><button class="btn" data-act="rsave">Listeleri kaydet</button></div>
   <div class="lbl">Tüm verileri silme</div><div class="card"><p class="hint" style="margin-top:0">Deneme bittiğinde örnek verileri ve geçmiş kayıtlarını silip gerçek verilerle temiz başlayabilirsiniz. Kullanıcı hesapları silinmez. Bu işlem geri alınamaz.</p><button class="btn red" data-act="wipe">Tüm verileri sil</button></div>`;
-  const body=all?kul()+guvHtml()+oturHtml()+denHtml()+ayar():t==='g'?guvHtml():t==='o'?oturHtml():t==='d'?denHtml():t==='a'?ayar():kul();
+  const gec=()=>`<div class="ph" style="margin-bottom:8px">${qbox('log','Kullanıcı, plaka veya işlem ara')}<span style="flex:1"></span><button class="btn ghost" data-act="archv">Silinenler (${S.arch.length})</button></div>${region('log')}<p class="hint">Kullanıcıların uygulamada yaptığı işlemler. Bu liste yalnızca Admin'e açıktır; kayıtlar silinemez.</p>`;
+  const body=all?kul()+guvHtml()+oturHtml()+gec()+denHtml()+ayar():t==='g'?guvHtml():t==='o'?oturHtml():t==='l'?gec():t==='d'?denHtml():t==='a'?ayar():kul();
   return bar+(t==='k'&&!all?'':dikkat)+body;
 };
 </script>
