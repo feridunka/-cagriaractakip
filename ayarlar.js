@@ -11,6 +11,6 @@ window.TAKIP_AYAR = {
 
   // İsteğe bağlı. Tüm kullanıcıların e-postası aynı uzantıyla bitiyorsa (ör. "sirketiniz.com")
   // buraya yazın; kullanıcılar girişte yalnızca @ işaretinden önceki kısmı yazar.
-  alan: ""
+  alan: "cgraractakip.com"
 
 };
